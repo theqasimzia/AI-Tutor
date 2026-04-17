@@ -185,8 +185,7 @@ async function embedChunks(chunks: ContentChunk[]) {
 
       await prisma.$executeRawUnsafe(
         `INSERT INTO "ContentEmbedding" (id, content, embedding, source, topic, subject, "keyStage", "bloomLevel", "createdAt")
-         VALUES (gen_random_uuid(), $1, $2::vector, $3, $4, $5, $6, $7, NOW())
-         ON CONFLICT DO NOTHING`,
+         VALUES (gen_random_uuid(), $1, $2::vector, $3, $4, $5, $6, $7, NOW())`,
         chunk.content,
         vector,
         chunk.source,

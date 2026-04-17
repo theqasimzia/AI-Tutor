@@ -15,7 +15,10 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ingest:pdfs": "tsx scripts/ingest-pdfs.ts",
+    "ingest:pdfs:replace": "tsx scripts/ingest-pdfs.ts --replace",
+    "ingest:rag": "tsx scripts/seed-content.ts && tsx scripts/ingest-pdfs.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.48",
@@ -40,6 +43,7 @@
     "next": "16.1.6",
     "next-auth": "^4.24.13",
     "openai": "^6.33.0",
+    "pdf-parse": "^2.4.5",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "sonner": "^2.0.7",
@@ -55,6 +59,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^20",
+    "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.1",

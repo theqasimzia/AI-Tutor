@@ -13,11 +13,14 @@ import {
   CheckCircle2,
   XCircle,
   Gamepad2,
+  Volume2,
+  Loader2,
 } from "lucide-react"
 import { motion } from "framer-motion"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { toast } from "sonner"
 import { getLessonById } from "@/lib/queries/curriculum"
 import { getStudentsByParentId } from "@/lib/queries/student"
 import { createTutorSession } from "@/app/actions/tutor-actions"
@@ -288,6 +291,7 @@ export default function LessonPage() {
                 key={m.id}
                 role={m.role as "user" | "assistant"}
                 content={text}
+                voiceEnabled={m.role === "assistant"}
               />
             )
           })}
@@ -350,9 +354,11 @@ export default function LessonPage() {
 function ChatBubble({
   role,
   content,
+  voiceEnabled,
 }: {
   role: "user" | "assistant"
   content: string
+  voiceEnabled?: boolean
 }) {
   const isAI = role === "assistant"
 
@@ -370,13 +376,73 @@ function ChatBubble({
         }`}
       >
         {isAI && (
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-violet-600">
-            <Sparkles className="h-3 w-3" /> AI Tutor
+          <div className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-violet-600">
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3" /> AI Tutor
+            </span>
+            {voiceEnabled ? <TutorSpeakButton text={content} /> : null}
           </div>
         )}
         {content}
       </div>
     </motion.div>
+  )
+}
+
+function TutorSpeakButton({ text }: { text: string }) {
+  const [busy, setBusy] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  const play = async () => {
+    const t = text.trim().slice(0, 4000)
+    if (!t || busy) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/tutor/speech", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: t }),
+      })
+      if (!res.ok) {
+        const err = await res.text().catch(() => "")
+        throw new Error(err || `Speech failed (${res.status})`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      if (audioRef.current) {
+        audioRef.current.pause()
+        audioRef.current.src = ""
+      }
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => {
+        URL.revokeObjectURL(url)
+      }
+      await audio.play()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not play voice")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 shrink-0 rounded-full text-violet-600 hover:bg-violet-100"
+      onClick={play}
+      disabled={busy}
+      aria-label="Read aloud"
+      title="Read aloud (Azure neural voice)"
+    >
+      {busy ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <Volume2 className="h-3.5 w-3.5" />
+      )}
+    </Button>
   )
 }
 

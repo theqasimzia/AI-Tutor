@@ -73,8 +73,8 @@ These provide the detailed explanations the AI uses to teach.
 - [ ] **Interest integration guide** — how to weave interests into explanations
 
 ### Content Format
-Place content files in: `content/` directory at project root
-- PDFs → will be parsed and chunked automatically
+Place content files in: `content/` directory at project root (gitignored — keep locally or in cloud storage).
+- **PDFs** → run `npm run ingest:pdfs` (append) or `npm run ingest:pdfs:replace` (delete prior PDF rows, then re-ingest). Requires `OPENAI_API_KEY` and DB URL. Full curated + PDF pipeline: `npm run ingest:rag`.
 - Markdown (.md) → preferred format for structured content
 - Text (.txt) → acceptable
 - JSON (.json) → for structured question banks

@@ -156,7 +156,7 @@ The AI auto-discovers and uses games. Adding games requires zero AI code changes
 
 ## Implementation Phases
 
-### Phase 1: AI Engine + Text Chat ← CURRENT
+### Phase 1: AI Engine + Text Chat
 - OpenAI API + Vercel AI SDK integration
 - Prisma schema: TutorSession, TopicMastery, ContentEmbedding
 - pgvector RAG pipeline (embed curriculum, semantic search)
@@ -166,8 +166,10 @@ The AI auto-discovers and uses games. Adding games requires zero AI code changes
 - Lesson page → AI chat interface (text-based)
 - Interest collection in student onboarding
 
-### Phase 2: Voice + Avatar
-- Azure Neural TTS integration (streaming + visemes)
+### Phase 2: Voice + Avatar ← CURRENT
+- Azure Neural TTS — per-message read-aloud on lesson page (`/api/tutor/speech`, SSML, en-GB-SoniaNeural default) ✓
+- PDF curriculum ingestion into RAG (`npm run ingest:pdfs`) ✓
+- Streaming TTS + visemes for avatar lip-sync — pending
 - Web Speech API for child's voice input
 - React Three Fiber setup in lesson page
 - 5-6 avatar GLTF models with blend shapes
