@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { AVATAR_IDS } from "@/lib/avatars"
 
 const cuid = z.string().min(1).regex(/^c[a-z0-9]{24,}$/i, "Invalid ID format")
 
@@ -45,6 +46,11 @@ export const updateStudentProfileSchema = z.object({
   avatar: z
     .union([z.string().url("Please enter a valid URL"), z.literal("")])
     .optional(),
+})
+
+export const updateStudentAvatarSchema = z.object({
+  studentId: cuid,
+  avatarId: z.enum(AVATAR_IDS, "Unknown avatar"),
 })
 
 export const startLessonSchema = z.object({

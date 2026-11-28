@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useParams, useRouter } from "next/navigation"
 import { useChat, type UIMessage } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
@@ -14,7 +15,10 @@ import {
   XCircle,
   Gamepad2,
   Volume2,
+  VolumeX,
   Loader2,
+  Mic,
+  Square,
 } from "lucide-react"
 import { motion } from "framer-motion"
 
@@ -22,8 +26,28 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 import { getLessonById } from "@/lib/queries/curriculum"
-import { getStudentsByParentId } from "@/lib/queries/student"
 import { createTutorSession } from "@/app/actions/tutor-actions"
+import { startLesson } from "@/app/actions/student-actions"
+import { useStudent } from "@/lib/student-context"
+import { getAvatar } from "@/lib/avatars"
+import { useTutorVoice, type TutorVoiceState } from "@/lib/voice/use-tutor-voice"
+import { useSpeechRecognition } from "@/lib/voice/use-speech-recognition"
+import type { AvatarActivity } from "@/components/avatar/tutor-avatar"
+
+const TutorAvatar = dynamic(() => import("@/components/avatar/tutor-avatar"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse rounded-3xl bg-violet-100/60" />,
+})
+
+const AUTO_SPEAK_STORAGE_KEY = "tutor-auto-speak"
+
+function readAutoSpeakPreference(): boolean {
+  try {
+    return typeof window === "undefined" || localStorage.getItem(AUTO_SPEAK_STORAGE_KEY) !== "off"
+  } catch {
+    return true
+  }
+}
 
 type QuizData = {
   question: string
@@ -57,6 +81,7 @@ export default function LessonPage() {
   const params = useParams()
   const router = useRouter()
   const { data: session } = useSession()
+  const { selectedStudent, loading: studentLoading } = useStudent()
   const lessonId = params.id?.toString() ?? ""
 
   const [studentId, setStudentId] = useState<string | null>(null)
@@ -75,62 +100,198 @@ export default function LessonPage() {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const initSent = useRef(false)
+  const chatBodyRef = useRef({
+    sessionId: null as string | null,
+    studentId: null as string | null,
+    lessonId: "",
+  })
+
+  chatBodyRef.current = {
+    sessionId: tutorSessionId,
+    studentId,
+    lessonId,
+  }
 
   useEffect(() => {
-    if (!lessonId || !session?.user?.id) return
+    if (!lessonId || !session?.user?.id || studentLoading || !selectedStudent?.id) {
+      return
+    }
 
-    Promise.all([
-      getLessonById(lessonId),
-      getStudentsByParentId(session.user.id),
-    ]).then(async ([lesson, students]) => {
-      if (lesson) {
-        setLessonTitle(lesson.title)
-        setSubjectName(lesson.module?.subject?.name ?? "Subject")
-        setKeyStage(lesson.module?.subject?.keyStage ?? "")
-      }
-      if (students.length > 0) {
-        const sid = students[0].id
-        setStudentId(sid)
+    const sid = selectedStudent.id
+    let cancelled = false
+
+    async function initLesson() {
+      try {
+        const lesson = await getLessonById(lessonId)
+        if (cancelled) return
+        if (lesson) {
+          setLessonTitle(lesson.title)
+          setSubjectName(lesson.module?.subject?.name ?? "Subject")
+          setKeyStage(lesson.module?.subject?.keyStage ?? "")
+        }
+        await startLesson(sid, lessonId)
         const ts = await createTutorSession(sid, lessonId)
+        if (cancelled) return
+        setStudentId(sid)
         setTutorSessionId(ts.id)
         setReady(true)
+      } catch (e) {
+        if (!cancelled) {
+          toast.error(
+            e instanceof Error ? e.message : "Could not start lesson"
+          )
+        }
       }
-    })
-  }, [lessonId, session?.user?.id])
+    }
+
+    setReady(false)
+    setStudentId(null)
+    setTutorSessionId(null)
+    initSent.current = false
+    void initLesson()
+
+    return () => {
+      cancelled = true
+    }
+  }, [lessonId, session?.user?.id, selectedStudent?.id, studentLoading])
 
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/tutor/chat",
-        body: { sessionId: tutorSessionId, studentId, lessonId },
+        body: () => ({
+          sessionId: chatBodyRef.current.sessionId,
+          studentId: chatBodyRef.current.studentId,
+          lessonId: chatBodyRef.current.lessonId,
+        }),
       }),
-    [tutorSessionId, studentId, lessonId]
+    []
   )
 
-  const { messages, sendMessage, status } = useChat({
+  const { messages, sendMessage, status, addToolOutput } = useChat({
     transport,
     onToolCall({ toolCall }) {
+      if (toolCall.dynamic) return
+
       const toolInput = toolCall.input as Record<string, unknown>
-      if (toolCall.toolName === "generate_quiz") {
+      const { toolCallId, toolName } = toolCall
+
+      if (toolName === "generate_quiz") {
         setActiveQuiz(toolInput as unknown as QuizData)
+        addToolOutput({
+          tool: "generate_quiz",
+          toolCallId,
+          output: { displayed: true },
+        })
+        return
       }
-      if (toolCall.toolName === "launch_game") {
+
+      if (toolName === "launch_game") {
         setActiveGame(toolInput as unknown as GameData)
+        addToolOutput({
+          tool: "launch_game",
+          toolCallId,
+          output: { displayed: true },
+        })
+        return
       }
-      if (toolCall.toolName === "end_session") {
+
+      if (toolName === "end_session") {
         setSessionEnd(toolInput as unknown as SessionEndData)
+        addToolOutput({
+          tool: "end_session",
+          toolCallId,
+          output: { ended: true },
+        })
+        return
+      }
+
+      if (toolName === "update_mastery") {
+        addToolOutput({
+          tool: "update_mastery",
+          toolCallId,
+          output: { recorded: true },
+        })
       }
     },
   })
 
   const isLoading = status === "submitted" || status === "streaming"
+  const inputBlocked = isLoading || !!activeQuiz || !!activeGame
+
+  // --- Voice: avatar TTS output + child's speech input ---
+  const avatar = getAvatar(selectedStudent?.avatar)
+  const voice = useTutorVoice({ voice: avatar.voice })
+  const [autoSpeak, setAutoSpeak] = useState(readAutoSpeakPreference)
+  const spokenMessageIds = useRef(new Set<string>())
+
+  const speech = useSpeechRecognition({
+    onFinal: (text) => {
+      if (inputBlocked) {
+        setInputValue(text)
+        return
+      }
+      sendMessage({ text })
+      setInputValue("")
+    },
+    onError: (message) => toast.error(message),
+  })
+
+  const toggleAutoSpeak = () => {
+    const next = !autoSpeak
+    setAutoSpeak(next)
+    if (!next) voice.stop()
+    try {
+      localStorage.setItem(AUTO_SPEAK_STORAGE_KEY, next ? "on" : "off")
+    } catch {
+      // storage unavailable — preference just won't persist
+    }
+  }
+
+  const toggleListening = () => {
+    if (speech.listening) {
+      speech.stop()
+      return
+    }
+    voice.stop()
+    speech.start()
+  }
+
+  const speakMessage = (id: string, text: string) => {
+    if (voice.activeKey === id && voice.state !== "idle") {
+      voice.stop()
+      return
+    }
+    spokenMessageIds.current.add(id)
+    voice.speak(text, id).catch((e) => {
+      toast.error(e instanceof Error ? e.message : "Could not play voice")
+    })
+  }
+
+  // Auto-read each finished tutor reply aloud (with lip-sync) when voice is on
+  useEffect(() => {
+    if (!autoSpeak || status !== "ready" || speech.listening) return
+    const last = messages[messages.length - 1]
+    if (!last || last.role !== "assistant" || spokenMessageIds.current.has(last.id)) return
+    const text = getTextFromMessage(last)
+    if (!text) return
+    spokenMessageIds.current.add(last.id)
+    // Autoplay can be refused before the first user gesture — the per-message button still works
+    voice.speak(text, last.id).catch(() => {})
+  }, [autoSpeak, status, messages, speech.listening, voice])
+
+  const avatarActivity: AvatarActivity = speech.listening
+    ? "listening"
+    : isLoading && voice.state === "idle"
+      ? "thinking"
+      : "idle"
 
   useEffect(() => {
-    if (ready && !initSent.current && studentId) {
+    if (ready && !initSent.current && studentId && tutorSessionId) {
       initSent.current = true
       sendMessage({ text: "Hi! I'm ready to learn." })
     }
-  }, [ready, studentId, sendMessage])
+  }, [ready, studentId, tutorSessionId, sendMessage])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -141,7 +302,8 @@ export default function LessonPage() {
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!inputValue.trim() || isLoading || activeQuiz || activeGame) return
+    if (!inputValue.trim() || inputBlocked) return
+    voice.stop()
     sendMessage({ text: inputValue })
     setInputValue("")
   }
@@ -177,6 +339,38 @@ export default function LessonPage() {
     sendMessage({
       text: `I completed the game "${title}" and scored ${score} out of ${total}.`,
     })
+  }
+
+  if (studentLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="space-y-4 text-center">
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+            className="mx-auto h-16 w-16 rounded-full border-4 border-violet-200 border-t-violet-600"
+          />
+          <p className="font-medium text-slate-500">
+            Preparing your lesson...
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!selectedStudent) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md space-y-4 text-center">
+          <p className="font-medium text-slate-700">
+            No student profile found. Add a child from the parent dashboard first.
+          </p>
+          <Button onClick={() => router.push("/student/dashboard")}>
+            Back to Dashboard
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   if (!ready) {
@@ -241,9 +435,9 @@ export default function LessonPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
-      <header className="sticky top-0 z-50 flex h-14 items-center justify-between border-b border-slate-200/60 bg-white/80 px-4 backdrop-blur-md">
-        <div className="flex items-center gap-3">
+    <div className="flex h-dvh flex-col bg-slate-50">
+      <header className="z-50 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/60 bg-white/80 px-4 backdrop-blur-md">
+        <div className="flex min-w-0 items-center gap-3">
           <Button
             variant="ghost"
             size="icon"
@@ -253,19 +447,31 @@ export default function LessonPage() {
           >
             <ArrowLeft className="h-5 w-5 text-slate-600" />
           </Button>
-          <div>
-            <h1 className="text-sm font-bold leading-tight text-slate-800">
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-bold leading-tight text-slate-800">
               {lessonTitle}
             </h1>
             <p className="text-xs text-slate-500">
-              {subjectName} {keyStage && `\u2022 ${keyStage}`}
+              {subjectName} {keyStage && `• ${keyStage}`}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-            <Sparkles className="h-3 w-3" /> AI Tutor
-          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`rounded-full text-xs ${autoSpeak ? "text-violet-700" : "text-slate-500"}`}
+            onClick={toggleAutoSpeak}
+            aria-pressed={autoSpeak}
+            title={autoSpeak ? "Turn tutor voice off" : "Turn tutor voice on"}
+          >
+            {autoSpeak ? (
+              <Volume2 className="mr-1 h-4 w-4" />
+            ) : (
+              <VolumeX className="mr-1 h-4 w-4" />
+            )}
+            {autoSpeak ? "Voice on" : "Voice off"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -277,75 +483,145 @@ export default function LessonPage() {
         </div>
       </header>
 
-      <div
-        ref={scrollRef}
-        className="mx-auto w-full max-w-3xl flex-1 space-y-4 overflow-y-auto px-4 py-6"
-      >
-        {messages
-          .filter((m) => m.role === "user" || m.role === "assistant")
-          .map((m) => {
-            const text = getTextFromMessage(m)
-            if (!text) return null
-            return (
-              <ChatBubble
-                key={m.id}
-                role={m.role as "user" | "assistant"}
-                content={text}
-                voiceEnabled={m.role === "assistant"}
-              />
-            )
-          })}
-
-        {activeQuiz && (
-          <QuizCard
-            quiz={activeQuiz}
-            selectedAnswer={quizAnswer}
-            showResult={showQuizResult}
-            onSelect={handleQuizAnswer}
-            onSubmit={handleQuizSubmit}
-          />
-        )}
-
-        {activeGame && (
-          <MiniGame game={activeGame} onComplete={handleGameComplete} />
-        )}
-
-        {isLoading && !activeQuiz && !activeGame && (
-          <div className="flex items-center gap-2 pl-12 text-sm text-slate-400">
-            <motion.div
-              animate={{ opacity: [0.3, 1, 0.3] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-              className="flex gap-1"
-            >
-              <span className="h-2 w-2 rounded-full bg-violet-400" />
-              <span className="h-2 w-2 rounded-full bg-violet-400" />
-              <span className="h-2 w-2 rounded-full bg-violet-400" />
-            </motion.div>
-            <span>Thinking...</span>
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col lg:flex-row lg:gap-6 lg:px-4">
+        <aside className="flex shrink-0 items-center gap-4 border-b border-slate-200/60 px-4 py-2 lg:w-80 lg:flex-col lg:justify-center lg:border-0 lg:py-6">
+          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-3xl bg-gradient-to-b from-violet-100 to-sky-50 lg:h-72 lg:w-72">
+            <TutorAvatar
+              avatar={avatar}
+              getMouth={voice.getMouth}
+              activity={avatarActivity}
+              className="h-full w-full"
+            />
           </div>
-        )}
-      </div>
+          <div className="min-w-0 lg:text-center">
+            <p className="flex items-center gap-1.5 font-bold text-slate-800 lg:justify-center">
+              <Sparkles className="h-4 w-4 text-violet-500" /> {avatar.name}
+            </p>
+            <p className="text-sm text-slate-500" aria-live="polite">
+              {speech.listening
+                ? "Listening…"
+                : voice.state === "loading"
+                  ? "Getting ready to speak…"
+                  : voice.state === "speaking"
+                    ? "Speaking…"
+                    : isLoading
+                      ? "Thinking…"
+                      : "Your AI tutor"}
+            </p>
+            {voice.state === "speaking" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-1 h-7 rounded-full px-3 text-xs text-violet-700"
+                onClick={voice.stop}
+              >
+                <Square className="mr-1 h-3 w-3" /> Stop talking
+              </Button>
+            )}
+          </div>
+        </aside>
 
-      <div className="sticky bottom-0 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-md">
-        <form onSubmit={handleFormSubmit} className="mx-auto flex max-w-3xl gap-2">
-          <Input
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Type your answer or ask a question..."
-            className="h-12 flex-1 rounded-full border-slate-200 bg-slate-50 px-5 text-base"
-            disabled={isLoading || !!activeQuiz || !!activeGame}
-          />
-          <Button
-            type="submit"
-            size="icon"
-            className="h-12 w-12 shrink-0 rounded-full bg-violet-600 hover:bg-violet-700"
-            disabled={
-              isLoading || !inputValue.trim() || !!activeQuiz || !!activeGame
-            }
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollRef}
+            className="w-full flex-1 space-y-4 overflow-y-auto px-4 py-6"
           >
-            <Send className="h-5 w-5" />
-          </Button>
-        </form>
+            {messages
+              .filter((m) => m.role === "user" || m.role === "assistant")
+              .map((m) => {
+                const text = getTextFromMessage(m)
+                if (!text) return null
+                return (
+                  <ChatBubble
+                    key={m.id}
+                    role={m.role as "user" | "assistant"}
+                    content={text}
+                    tutorName={avatar.name}
+                    speakState={
+                      m.role === "assistant"
+                        ? voice.activeKey === m.id
+                          ? voice.state
+                          : "idle"
+                        : undefined
+                    }
+                    onSpeak={() => speakMessage(m.id, text)}
+                  />
+                )
+              })}
+
+            {activeQuiz && (
+              <QuizCard
+                quiz={activeQuiz}
+                selectedAnswer={quizAnswer}
+                showResult={showQuizResult}
+                onSelect={handleQuizAnswer}
+                onSubmit={handleQuizSubmit}
+              />
+            )}
+
+            {activeGame && (
+              <MiniGame game={activeGame} onComplete={handleGameComplete} />
+            )}
+
+            {isLoading && !activeQuiz && !activeGame && (
+              <div className="flex items-center gap-2 pl-2 text-sm text-slate-400">
+                <motion.div
+                  animate={{ opacity: [0.3, 1, 0.3] }}
+                  transition={{ duration: 1.5, repeat: Infinity }}
+                  className="flex gap-1"
+                >
+                  <span className="h-2 w-2 rounded-full bg-violet-400" />
+                  <span className="h-2 w-2 rounded-full bg-violet-400" />
+                  <span className="h-2 w-2 rounded-full bg-violet-400" />
+                </motion.div>
+                <span>Thinking...</span>
+              </div>
+            )}
+          </div>
+
+          <div className="shrink-0 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-md">
+            <form onSubmit={handleFormSubmit} className="flex gap-2">
+              {speech.supported && (
+                <Button
+                  type="button"
+                  size="icon"
+                  onClick={toggleListening}
+                  disabled={inputBlocked && !speech.listening}
+                  aria-pressed={speech.listening}
+                  aria-label={speech.listening ? "Stop listening" : "Speak your answer"}
+                  title={speech.listening ? "Stop listening" : "Speak your answer"}
+                  className={`h-12 w-12 shrink-0 rounded-full ${
+                    speech.listening
+                      ? "animate-pulse bg-rose-500 hover:bg-rose-600"
+                      : "bg-sky-500 hover:bg-sky-600"
+                  }`}
+                >
+                  {speech.listening ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                </Button>
+              )}
+              <Input
+                value={speech.listening ? speech.interim || inputValue : inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder={
+                  speech.listening
+                    ? "Listening… say your answer"
+                    : "Type your answer or ask a question..."
+                }
+                className="h-12 flex-1 rounded-full border-slate-200 bg-slate-50 px-5 text-base"
+                disabled={inputBlocked || speech.listening}
+              />
+              <Button
+                type="submit"
+                size="icon"
+                className="h-12 w-12 shrink-0 rounded-full bg-violet-600 hover:bg-violet-700"
+                disabled={inputBlocked || !inputValue.trim() || speech.listening}
+                aria-label="Send"
+              >
+                <Send className="h-5 w-5" />
+              </Button>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -354,11 +630,16 @@ export default function LessonPage() {
 function ChatBubble({
   role,
   content,
-  voiceEnabled,
+  tutorName,
+  speakState,
+  onSpeak,
 }: {
   role: "user" | "assistant"
   content: string
-  voiceEnabled?: boolean
+  tutorName: string
+  /** Set for tutor messages to show the read-aloud control. */
+  speakState?: TutorVoiceState
+  onSpeak: () => void
 }) {
   const isAI = role === "assistant"
 
@@ -378,9 +659,9 @@ function ChatBubble({
         {isAI && (
           <div className="mb-1 flex items-center justify-between gap-2 text-xs font-bold text-violet-600">
             <span className="flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3" /> AI Tutor
+              <Sparkles className="h-3 w-3" /> {tutorName}
             </span>
-            {voiceEnabled ? <TutorSpeakButton text={content} /> : null}
+            {speakState ? <TutorSpeakButton state={speakState} onClick={onSpeak} /> : null}
           </div>
         )}
         {content}
@@ -389,56 +670,21 @@ function ChatBubble({
   )
 }
 
-function TutorSpeakButton({ text }: { text: string }) {
-  const [busy, setBusy] = useState(false)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-
-  const play = async () => {
-    const t = text.trim().slice(0, 4000)
-    if (!t || busy) return
-    setBusy(true)
-    try {
-      const res = await fetch("/api/tutor/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: t }),
-      })
-      if (!res.ok) {
-        const err = await res.text().catch(() => "")
-        throw new Error(err || `Speech failed (${res.status})`)
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      if (audioRef.current) {
-        audioRef.current.pause()
-        audioRef.current.src = ""
-      }
-      const audio = new Audio(url)
-      audioRef.current = audio
-      audio.onended = () => {
-        URL.revokeObjectURL(url)
-      }
-      await audio.play()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not play voice")
-    } finally {
-      setBusy(false)
-    }
-  }
-
+function TutorSpeakButton({ state, onClick }: { state: TutorVoiceState; onClick: () => void }) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       className="h-7 w-7 shrink-0 rounded-full text-violet-600 hover:bg-violet-100"
-      onClick={play}
-      disabled={busy}
-      aria-label="Read aloud"
-      title="Read aloud (Azure neural voice)"
+      onClick={onClick}
+      aria-label={state === "idle" ? "Read aloud" : "Stop reading"}
+      title={state === "idle" ? "Read aloud" : "Stop reading"}
     >
-      {busy ? (
+      {state === "loading" ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : state === "speaking" ? (
+        <Square className="h-3.5 w-3.5" />
       ) : (
         <Volume2 className="h-3.5 w-3.5" />
       )}

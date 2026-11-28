@@ -10,6 +10,7 @@ import { Sparkles, X, Plus } from "lucide-react"
 import { useStudent } from "@/lib/student-context"
 import { updateStudentProfile, updateStudentInterests } from "@/app/actions/student-actions"
 import { toast } from "sonner"
+import { AvatarPicker } from "@/components/avatar/avatar-picker"
 
 export default function ProfilePage() {
     const { selectedStudent } = useStudent()
@@ -59,7 +60,12 @@ export default function ProfilePage() {
                                 <div className="h-24 w-24 rounded-full bg-violet-100 flex items-center justify-center text-3xl font-bold text-violet-600 border-4 border-white shadow-lg">
                                     {initials}
                                 </div>
-                                <Button variant="outline">Change Avatar</Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => document.getElementById("tutor-avatar")?.scrollIntoView({ behavior: "smooth" })}
+                                >
+                                    Choose My Tutor
+                                </Button>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
@@ -89,6 +95,14 @@ export default function ProfilePage() {
                             </Button>
                         </CardContent>
                     </Card>
+
+                    <div id="tutor-avatar" className="scroll-mt-24">
+                        <AvatarPicker
+                            key={selectedStudent?.id ?? "none"}
+                            studentId={selectedStudent?.id}
+                            initialAvatar={selectedStudent?.avatar ?? null}
+                        />
+                    </div>
 
                     <Card>
                         <CardHeader>

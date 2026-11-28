@@ -7,6 +7,7 @@ import { authOptions } from "@/lib/auth"
 import { getStudentsByParentId } from "@/lib/queries/student"
 import {
   updateStudentProfileSchema,
+  updateStudentAvatarSchema,
   startLessonSchema,
   completeLessonSchema,
   submitGameScoreSchema,
@@ -43,6 +44,19 @@ export async function updateStudentProfile(
   return prisma.student.update({
     where: { id },
     data: updateData,
+  })
+}
+
+export async function updateStudentAvatar(studentId: string, avatarId: string) {
+  const parsed = updateStudentAvatarSchema.safeParse({ studentId, avatarId })
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input")
+
+  await requireParentOfStudent(parsed.data.studentId)
+
+  return prisma.student.update({
+    where: { id: parsed.data.studentId },
+    data: { avatar: parsed.data.avatarId },
+    select: { id: true, avatar: true },
   })
 }
 

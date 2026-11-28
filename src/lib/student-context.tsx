@@ -17,13 +17,18 @@ type StudentContextType = {
   students: StudentData[]
   selectedStudent: StudentData | null
   setSelectedStudentId: (id: string) => void
+  /** Apply a local update after a successful server action (e.g. new avatar). */
+  patchStudent: (id: string, patch: Partial<Omit<StudentData, "id">>) => void
   loading: boolean
 }
+
+const SELECTED_STUDENT_STORAGE_KEY = "tutor-selected-student-id"
 
 const StudentContext = createContext<StudentContextType>({
   students: [],
   selectedStudent: null,
   setSelectedStudentId: () => {},
+  patchStudent: () => {},
   loading: true,
 })
 
@@ -33,13 +38,33 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const setSelectedStudentId = (id: string) => {
+    setSelectedId(id)
+    if (typeof window !== "undefined") {
+      localStorage.setItem(SELECTED_STUDENT_STORAGE_KEY, id)
+    }
+  }
+
+  const patchStudent = (id: string, patch: Partial<Omit<StudentData, "id">>) => {
+    setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+  }
+
   useEffect(() => {
     if (!session?.user?.id) return
     setLoading(true)
     getStudentsForParent(session.user.id).then((data) => {
       setStudents(data)
-      if (data.length > 0 && !selectedId) {
-        setSelectedId(data[0].id)
+      if (data.length > 0) {
+        const saved =
+          typeof window !== "undefined"
+            ? localStorage.getItem(SELECTED_STUDENT_STORAGE_KEY)
+            : null
+        const validId =
+          saved && data.some((s) => s.id === saved) ? saved : data[0].id
+        setSelectedId(validId)
+        if (typeof window !== "undefined") {
+          localStorage.setItem(SELECTED_STUDENT_STORAGE_KEY, validId)
+        }
       }
       setLoading(false)
     })
@@ -52,7 +77,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
       value={{
         students,
         selectedStudent,
-        setSelectedStudentId: setSelectedId,
+        setSelectedStudentId,
+        patchStudent,
         loading,
       }}
     >

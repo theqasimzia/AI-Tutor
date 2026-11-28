@@ -169,12 +169,13 @@ The AI auto-discovers and uses games. Adding games requires zero AI code changes
 ### Phase 2: Voice + Avatar ← CURRENT
 - Azure Neural TTS — per-message read-aloud on lesson page (`/api/tutor/speech`, SSML, en-GB-SoniaNeural default) ✓
 - PDF curriculum ingestion into RAG (`npm run ingest:pdfs`) ✓
-- Streaming TTS + visemes for avatar lip-sync — pending
-- Web Speech API for child's voice input
-- React Three Fiber setup in lesson page
-- 5-6 avatar GLTF models with blend shapes
-- Lip sync engine (viseme → morph target)
-- Avatar selection during onboarding
+- Azure visemes for avatar lip-sync (Speech SDK, `/api/tutor/speech` with `visemes: true`) ✓ — not yet streamed (whole reply synthesised, then played)
+- Browser speechSynthesis fallback when Azure is unavailable (word-boundary lip-sync) ✓
+- Web Speech API for child's voice input (mic button, en-GB, auto-send) ✓
+- React Three Fiber avatar in lesson page (`components/avatar/tutor-avatar.tsx`) ✓
+- 6 avatars (`lib/avatars.ts`) — procedural placeholders ✓; GLTF models with blend shapes — pending (no assets yet)
+- Lip sync engine: viseme → open/wide/round mouth pose (`lib/voice/visemes.ts`) ✓; map to GLTF morph targets — pending
+- Avatar selection on student profile ("My Tutor", with voice preview) ✓; in parent onboarding — pending
 
 ### Phase 3: Games + Adaptive Learning
 - 6 game template components (Number Blaster, Word Builder, etc.)

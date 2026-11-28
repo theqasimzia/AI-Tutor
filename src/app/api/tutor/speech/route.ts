@@ -1,11 +1,23 @@
 import { getServerSession } from "next-auth"
 import { z } from "zod"
 import { authOptions } from "@/lib/auth"
-import { synthesizeSpeech } from "@/lib/voice/azure-tts"
+import { synthesizeSpeech, synthesizeSpeechWithVisemes } from "@/lib/voice/azure-tts"
+import { AVATARS } from "@/lib/avatars"
+
+const allowedVoices = new Set<string>([
+  ...AVATARS.map((a) => a.voice),
+  ...(process.env.AZURE_TTS_VOICE ? [process.env.AZURE_TTS_VOICE] : []),
+])
 
 const bodySchema = z.object({
   text: z.string().min(1).max(4000),
-  voice: z.string().max(120).optional(),
+  voice: z
+    .string()
+    .max(120)
+    .refine((v) => allowedVoices.has(v), "Unsupported voice")
+    .optional(),
+  /** When true, respond with JSON `{ audio: base64 mp3, visemes: [{ t, id }] }` for lip-sync. */
+  visemes: z.boolean().optional(),
 })
 
 export async function POST(req: Request) {
@@ -28,10 +40,21 @@ export async function POST(req: Request) {
     })
   }
 
+  const { text, voice, visemes } = parsed.data
+
   try {
-    const audio = await synthesizeSpeech(parsed.data.text, {
-      voice: parsed.data.voice,
-    })
+    if (visemes) {
+      const result = await synthesizeSpeechWithVisemes(text, { voice })
+      return Response.json(
+        {
+          audio: Buffer.from(result.audio).toString("base64"),
+          visemes: result.visemes,
+        },
+        { headers: { "Cache-Control": "private, max-age=3600" } }
+      )
+    }
+
+    const audio = await synthesizeSpeech(text, { voice })
     return new Response(audio, {
       status: 200,
       headers: {

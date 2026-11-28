@@ -7,6 +7,7 @@ import { AI_CONFIG } from "@/lib/ai/config"
 import { buildSystemPrompt } from "@/lib/ai/system-prompt"
 import { tutorTools } from "@/lib/ai/tools"
 import { retrieveContent, getEmbeddingCount } from "@/lib/ai/rag"
+import { completeLesson } from "@/app/actions/student-actions"
 import { SessionPhase } from "@prisma/client"
 
 export async function POST(req: Request) {
@@ -27,6 +28,10 @@ export async function POST(req: Request) {
     studentId: string
     lessonId?: string
   } = body
+
+  if (!studentId) {
+    return new Response("studentId is required", { status: 400 })
+  }
 
   const student = await prisma.student.findUnique({
     where: { id: studentId },
@@ -168,19 +173,19 @@ export async function POST(req: Request) {
 
           if (tc.toolName === "end_session") {
             const args = toolInput as { score: number; summary: string }
+            const xpAwarded = Math.round(args.score * 1.5)
             await prisma.tutorSession.update({
               where: { id: tutorSession!.id },
               data: {
                 phase: SessionPhase.WRAP_UP,
                 score: args.score,
-                xpAwarded: Math.round(args.score * 1.5),
+                xpAwarded,
                 endedAt: new Date(),
               },
             })
-            await prisma.student.update({
-              where: { id: student.id },
-              data: { xp: { increment: Math.round(args.score * 1.5) } },
-            })
+            if (lessonId) {
+              await completeLesson(student.id, lessonId, args.score)
+            }
           }
 
           await prisma.tutorMessage.create({

@@ -33,6 +33,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://i.pravatar.cc",
+      "media-src 'self' blob: data:",
       "connect-src 'self' https://*.supabase.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -44,6 +45,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Speech SDK opens websockets and ships Node-specific code paths; load it at runtime
+  serverExternalPackages: ["microsoft-cognitiveservices-speech-sdk"],
   async headers() {
     return [
       {
