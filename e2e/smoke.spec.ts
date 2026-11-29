@@ -35,6 +35,13 @@ test.describe("Smoke tests", () => {
     const body = await response.json()
     expect(body.status).toBe("healthy")
   })
+
+  test("cron endpoints reject unauthenticated calls", async ({ request }) => {
+    for (const path of ["/api/cron/weekly-reports", "/api/cron/review-reminders"]) {
+      const response = await request.get(path)
+      expect(response.status()).toBe(401)
+    }
+  })
 })
 
 test.describe("Auth flow", () => {
