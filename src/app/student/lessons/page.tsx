@@ -28,16 +28,22 @@ const subjectBgMap: Record<string, string> = {
 export default function MyCurriculumPage() {
     const { selectedStudent, loading: ctxLoading } = useStudent()
     const [subjects, setSubjects] = useState<SubjectData>([])
-    const [loading, setLoading] = useState(true)
+    const [loadedFor, setLoadedFor] = useState<string | null>(null)
+    const loading = !selectedStudent?.id || loadedFor !== selectedStudent.id
     const [activeFilter, setActiveFilter] = useState("all")
 
     useEffect(() => {
-        if (!selectedStudent?.id) return
-        setLoading(true)
-        getSubjectsForStudent(selectedStudent.id).then((d) => {
+        const id = selectedStudent?.id
+        if (!id) return
+        let cancelled = false
+        getSubjectsForStudent(id).then((d) => {
+            if (cancelled) return
             setSubjects(d)
-            setLoading(false)
+            setLoadedFor(id)
         })
+        return () => {
+            cancelled = true
+        }
     }, [selectedStudent?.id])
 
     const filteredSubjects = activeFilter === "all"
@@ -114,7 +120,9 @@ export default function MyCurriculumPage() {
     )
 }
 
-function ModuleCard({ module, subjectColor }: any) {
+type ModuleData = SubjectData[number]["modules"][number]
+
+function ModuleCard({ module, subjectColor }: { module: ModuleData; subjectColor: string }) {
     return (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all space-y-4">
             <div className="flex justify-between items-start">
@@ -126,7 +134,7 @@ function ModuleCard({ module, subjectColor }: any) {
             </div>
 
             <div className="space-y-3">
-                {module.lessons.map((lesson: any) => {
+                {module.lessons.map((lesson) => {
                     const status = lesson.progress?.status ?? "NOT_STARTED"
                     const isCompleted = status === "COMPLETED"
                     const isInProgress = status === "IN_PROGRESS"

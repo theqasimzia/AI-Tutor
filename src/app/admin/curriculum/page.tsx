@@ -84,7 +84,7 @@ export default function CurriculumPage() {
     )
 }
 
-function LessonItem({ title, status }: any) {
+function LessonItem({ title, status }: { title: string; status: string }) {
     return (
         <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100 text-sm">
             <div className="flex items-center gap-2">

@@ -21,11 +21,14 @@ const subjectColorMap: Record<string, string> = {
     purple: "bg-purple-500",
 }
 
+type ChildSummary = Awaited<ReturnType<typeof getStudentsByParentId>>[number]
+type ChildProgress = Awaited<ReturnType<typeof getChildDetailedProgress>>
+
 export default function ChildrenPage() {
     const { data: session } = useSession()
-    const [children, setChildren] = useState<any[]>([])
+    const [children, setChildren] = useState<ChildSummary[]>([])
     const [selectedChild, setSelectedChild] = useState<string | null>(null)
-    const [childProgress, setChildProgress] = useState<any>(null)
+    const [childProgress, setChildProgress] = useState<ChildProgress | null>(null)
     const [loading, setLoading] = useState(true)
     const [showAddForm, setShowAddForm] = useState(false)
     const [newChildName, setNewChildName] = useState("")
@@ -112,7 +115,7 @@ export default function ChildrenPage() {
 
             {children.length === 0 ? (
                 <div className="p-12 text-center text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
-                    No children added yet. Click "Add Child" to get started.
+                    No children added yet. Click &ldquo;Add Child&rdquo; to get started.
                 </div>
             ) : (
                 <Tabs value={selectedChild ?? undefined} onValueChange={setSelectedChild} className="w-full">
@@ -132,7 +135,7 @@ export default function ChildrenPage() {
                                             <CardDescription>Mastery level across core subjects.</CardDescription>
                                         </CardHeader>
                                         <CardContent className="space-y-6">
-                                            {childProgress.subjectProgress.map((sp: any) => (
+                                            {childProgress.subjectProgress.map((sp) => (
                                                 <SubjectBar
                                                     key={sp.subject}
                                                     subject={sp.subject}
@@ -153,7 +156,7 @@ export default function ChildrenPage() {
                                         <CardContent>
                                             <div className="space-y-4">
                                                 {childProgress.recentLessons.length > 0 ? (
-                                                    childProgress.recentLessons.map((l: any, i: number) => (
+                                                    childProgress.recentLessons.map((l, i) => (
                                                         <LessonRow
                                                             key={i}
                                                             title={l.title}
@@ -193,7 +196,7 @@ function timeAgo(date: Date | string) {
     return `${days}d ago`
 }
 
-function SubjectBar({ subject, progress, color }: any) {
+function SubjectBar({ subject, progress, color }: { subject: string; progress: number; color?: string }) {
     return (
         <div className="space-y-2">
             <div className="flex justify-between text-sm font-medium">
@@ -207,7 +210,7 @@ function SubjectBar({ subject, progress, color }: any) {
     )
 }
 
-function LessonRow({ title, score, date, status }: any) {
+function LessonRow({ title, score, date, status }: { title: string; score: string; date: string; status: string }) {
     return (
         <div className="flex items-center justify-between p-3 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-100 transition-colors">
             <div className="flex items-center gap-3">

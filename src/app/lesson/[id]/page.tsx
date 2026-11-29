@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useChat, type UIMessage } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
 import { useSession } from "next-auth/react"
-import { useState, useEffect, useRef, useMemo, FormEvent } from "react"
+import { useState, useEffect, useRef, useMemo, useCallback, FormEvent } from "react"
 import {
   ArrowLeft,
   Send,
@@ -84,12 +84,21 @@ export default function LessonPage() {
   const { selectedStudent, loading: studentLoading } = useStudent()
   const lessonId = params.id?.toString() ?? ""
 
-  const [studentId, setStudentId] = useState<string | null>(null)
-  const [tutorSessionId, setTutorSessionId] = useState<string | null>(null)
+  const [lessonSession, setLessonSession] = useState<{
+    lessonId: string
+    studentId: string
+    sessionId: string
+  } | null>(null)
   const [lessonTitle, setLessonTitle] = useState("Lesson")
   const [subjectName, setSubjectName] = useState("Subject")
   const [keyStage, setKeyStage] = useState("")
-  const [ready, setReady] = useState(false)
+  // Derived so switching student/lesson invalidates the session without a reset effect
+  const ready =
+    !!lessonSession &&
+    lessonSession.lessonId === lessonId &&
+    lessonSession.studentId === selectedStudent?.id
+  const studentId = ready ? lessonSession.studentId : null
+  const tutorSessionId = ready ? lessonSession.sessionId : null
 
   const [inputValue, setInputValue] = useState("")
   const [activeQuiz, setActiveQuiz] = useState<QuizData | null>(null)
@@ -100,17 +109,6 @@ export default function LessonPage() {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const initSent = useRef(false)
-  const chatBodyRef = useRef({
-    sessionId: null as string | null,
-    studentId: null as string | null,
-    lessonId: "",
-  })
-
-  chatBodyRef.current = {
-    sessionId: tutorSessionId,
-    studentId,
-    lessonId,
-  }
 
   useEffect(() => {
     if (!lessonId || !session?.user?.id || studentLoading || !selectedStudent?.id) {
@@ -132,9 +130,7 @@ export default function LessonPage() {
         await startLesson(sid, lessonId)
         const ts = await createTutorSession(sid, lessonId)
         if (cancelled) return
-        setStudentId(sid)
-        setTutorSessionId(ts.id)
-        setReady(true)
+        setLessonSession({ lessonId, studentId: sid, sessionId: ts.id })
       } catch (e) {
         if (!cancelled) {
           toast.error(
@@ -144,9 +140,6 @@ export default function LessonPage() {
       }
     }
 
-    setReady(false)
-    setStudentId(null)
-    setTutorSessionId(null)
     initSent.current = false
     void initLesson()
 
@@ -159,16 +152,11 @@ export default function LessonPage() {
     () =>
       new DefaultChatTransport({
         api: "/api/tutor/chat",
-        body: () => ({
-          sessionId: chatBodyRef.current.sessionId,
-          studentId: chatBodyRef.current.studentId,
-          lessonId: chatBodyRef.current.lessonId,
-        }),
       }),
     []
   )
 
-  const { messages, sendMessage, status, addToolOutput } = useChat({
+  const { messages, sendMessage: sendChatMessage, status, addToolOutput } = useChat({
     transport,
     onToolCall({ toolCall }) {
       if (toolCall.dynamic) return
@@ -215,6 +203,15 @@ export default function LessonPage() {
       }
     },
   })
+
+  // Session context travels with every request (read at call time, not during render)
+  const sendMessage = useCallback(
+    (message: { text: string }) =>
+      sendChatMessage(message, {
+        body: { sessionId: tutorSessionId, studentId, lessonId },
+      }),
+    [sendChatMessage, tutorSessionId, studentId, lessonId]
+  )
 
   const isLoading = status === "submitted" || status === "streaming"
   const inputBlocked = isLoading || !!activeQuiz || !!activeGame
@@ -784,13 +781,17 @@ function MiniGame({
   const [currentIdx, setCurrentIdx] = useState(0)
   const [score, setScore] = useState(0)
   const [answered, setAnswered] = useState(false)
+  // Shuffle each item's options once so they don't jump around on re-render
+  const [shuffledOptions] = useState(() =>
+    game.items.map((it) =>
+      [it.answer, ...(it.distractors || [])].sort(() => Math.random() - 0.5)
+    )
+  )
 
   const item = game.items[currentIdx]
   if (!item) return null
 
-  const options = [item.answer, ...(item.distractors || [])].sort(
-    () => Math.random() - 0.5
-  )
+  const options = shuffledOptions[currentIdx] ?? [item.answer]
 
   const handleAnswer = (selected: string) => {
     if (answered) return

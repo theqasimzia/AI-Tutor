@@ -15,19 +15,22 @@ export default function StudentDashboard() {
     const { selectedStudent, loading: ctxLoading } = useStudent()
     const [data, setData] = useState<DashboardData>(null)
     const [suggested, setSuggested] = useState<SuggestedLesson[]>([])
-    const [loading, setLoading] = useState(true)
+    const [loadedFor, setLoadedFor] = useState<string | null>(null)
+    const loading = !selectedStudent?.id || loadedFor !== selectedStudent.id
 
     useEffect(() => {
-        if (!selectedStudent?.id) return
-        setLoading(true)
-        Promise.all([
-            getStudentDashboardData(selectedStudent.id),
-            getSuggestedLessons(selectedStudent.id),
-        ]).then(([d, s]) => {
+        const id = selectedStudent?.id
+        if (!id) return
+        let cancelled = false
+        Promise.all([getStudentDashboardData(id), getSuggestedLessons(id)]).then(([d, s]) => {
+            if (cancelled) return
             setData(d)
             setSuggested(s)
-            setLoading(false)
+            setLoadedFor(id)
         })
+        return () => {
+            cancelled = true
+        }
     }, [selectedStudent?.id])
 
     const studentName = data?.student?.name?.split(" ")[0] ?? selectedStudent?.name?.split(" ")[0] ?? "Student"

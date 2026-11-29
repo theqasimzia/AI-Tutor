@@ -9,7 +9,7 @@ export default function SubscriptionPage() {
         <div className="space-y-8 max-w-5xl mx-auto">
             <div className="text-center space-y-4 mb-12">
                 <h1 className="text-4xl font-bold text-slate-900">Simple, Transparent Pricing</h1>
-                <p className="text-xl text-slate-500">Choose the plan that fits your family's needs.</p>
+                <p className="text-xl text-slate-500">Choose the plan that fits your family&apos;s needs.</p>
             </div>
 
             <div className="grid md:grid-cols-2 gap-8">

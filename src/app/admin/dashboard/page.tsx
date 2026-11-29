@@ -106,7 +106,17 @@ export default function AdminDashboard() {
     )
 }
 
-function StatCard({ title, value, subtext, icon }: any) {
+function StatCard({
+    title,
+    value,
+    subtext,
+    icon,
+}: {
+    title: string
+    value: React.ReactNode
+    subtext: React.ReactNode
+    icon: React.ReactNode
+}) {
     return (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

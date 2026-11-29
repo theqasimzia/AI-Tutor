@@ -18,6 +18,37 @@ type Asteroid = {
     answer: number
 }
 
+let nextAsteroidId = 0
+
+function makeAsteroid(level: number): Asteroid {
+    const operations = level > 2 ? ["+", "-", "*"] : ["+", "-"]
+    const op = operations[Math.floor(Math.random() * operations.length)]
+    let a = Math.floor(Math.random() * 10) + 1
+    let b = Math.floor(Math.random() * 10) + 1
+    let eq = ""
+    let ans = 0
+
+    if (op === "+") { ans = a + b; eq = `${a} + ${b}` }
+    else if (op === "-") {
+        if (a < b) [a, b] = [b, a] // Ensure positive result for simplicity
+        ans = a - b; eq = `${a} - ${b}`
+    }
+    else {
+        a = Math.floor(Math.random() * 5) + 1 // Smaller numbers for multiplication
+        b = Math.floor(Math.random() * 5) + 1
+        ans = a * b; eq = `${a} × ${b}`
+    }
+
+    return {
+        id: ++nextAsteroidId,
+        x: Math.random() * 80 + 10, // 10% to 90%
+        y: -10,
+        speed: 0.2 + (level * 0.05),
+        equation: eq,
+        answer: ans,
+    }
+}
+
 export default function MathBlasterPage() {
     const [gameState, setGameState] = useState<"menu" | "playing" | "gameover">("menu")
     const [score, setScore] = useState(0)
@@ -33,7 +64,7 @@ export default function MathBlasterPage() {
         if (gameState !== "playing") return
 
         const spawnInterval = setInterval(() => {
-            spawnAsteroid()
+            setAsteroids(prev => [...prev, makeAsteroid(level)])
         }, 2000 - (level * 100)) // Spawn faster as level increases
 
         const gameLoop = setInterval(() => {
@@ -63,37 +94,6 @@ export default function MathBlasterPage() {
             clearInterval(gameLoop)
         }
     }, [gameState, level])
-
-    const spawnAsteroid = () => {
-        const operations = level > 2 ? ["+", "-", "*"] : ["+", "-"]
-        const op = operations[Math.floor(Math.random() * operations.length)]
-        let a = Math.floor(Math.random() * 10) + 1
-        let b = Math.floor(Math.random() * 10) + 1
-        let eq = ""
-        let ans = 0
-
-        if (op === "+") { ans = a + b; eq = `${a} + ${b}` }
-        else if (op === "-") {
-            if (a < b) [a, b] = [b, a] // Ensure positive result for simplicity
-            ans = a - b; eq = `${a} - ${b}`
-        }
-        else if (op === "*") {
-            a = Math.floor(Math.random() * 5) + 1 // Smaller numbers for multiplication
-            b = Math.floor(Math.random() * 5) + 1
-            ans = a * b; eq = `${a} × ${b}`
-        }
-
-        const newAsteroid: Asteroid = {
-            id: Date.now(),
-            x: Math.random() * 80 + 10, // 10% to 90%
-            y: -10,
-            speed: 0.2 + (level * 0.05),
-            equation: eq,
-            answer: ans
-        }
-
-        setAsteroids(prev => [...prev, newAsteroid])
-    }
 
     const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value

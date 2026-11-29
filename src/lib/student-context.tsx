@@ -36,7 +36,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   const { data: session } = useSession()
   const [students, setStudents] = useState<StudentData[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const loading = loadedFor !== session?.user?.id
 
   const setSelectedStudentId = (id: string) => {
     setSelectedId(id)
@@ -50,9 +51,11 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    if (!session?.user?.id) return
-    setLoading(true)
-    getStudentsForParent(session.user.id).then((data) => {
+    const userId = session?.user?.id
+    if (!userId) return
+    let cancelled = false
+    getStudentsForParent(userId).then((data) => {
+      if (cancelled) return
       setStudents(data)
       if (data.length > 0) {
         const saved =
@@ -66,8 +69,11 @@ export function StudentProvider({ children }: { children: ReactNode }) {
           localStorage.setItem(SELECTED_STUDENT_STORAGE_KEY, validId)
         }
       }
-      setLoading(false)
+      setLoadedFor(userId)
     })
+    return () => {
+      cancelled = true
+    }
   }, [session?.user?.id])
 
   const selectedStudent = students.find((s) => s.id === selectedId) ?? null

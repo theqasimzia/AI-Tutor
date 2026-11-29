@@ -28,7 +28,7 @@ export default function WordWizardPage() {
     const [score, setScore] = useState(0)
 
     // Shuffle helper
-    const shuffle = (array: any[]) => {
+    const shuffle = <T,>(array: T[]): T[] => {
         return [...array].sort(() => Math.random() - 0.5)
     }
 
@@ -116,7 +116,7 @@ export default function WordWizardPage() {
                     {/* Hint */}
                     <Card className="bg-purple-50 border-purple-100 p-6 text-center shadow-inner">
                         <p className="text-sm font-bold text-purple-400 uppercase tracking-widest mb-2">HINT</p>
-                        <p className="text-lg text-purple-900 font-medium italic">"{currentWordObj.hint}"</p>
+                        <p className="text-lg text-purple-900 font-medium italic">&ldquo;{currentWordObj.hint}&rdquo;</p>
                     </Card>
 
                     {/* Word Slots */}
@@ -167,6 +167,6 @@ export default function WordWizardPage() {
     )
 }
 
-function Card({ className, children }: any) {
+function Card({ className, children }: { className?: string; children: React.ReactNode }) {
     return <div className={`rounded-xl border ${className}`}>{children}</div>
 }

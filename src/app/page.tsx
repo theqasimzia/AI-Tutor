@@ -57,7 +57,7 @@ export default function LandingPage() {
 
             {/* Subheading */}
             <p className="mx-auto max-w-2xl text-slate-600 md:text-xl leading-relaxed">
-              Build confidence in Maths and English with a patient, voice-interactive AI tutor that adapts to your child's unique learning pace.
+              Build confidence in Maths and English with a patient, voice-interactive AI tutor that adapts to your child&apos;s unique learning pace.
             </p>
           </motion.div>
 
@@ -230,7 +230,7 @@ export default function LandingPage() {
           <div className="text-center mb-16 space-y-4 max-w-3xl mx-auto">
             <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Simple, Monthly Pricing.</h2>
             <p className="text-lg text-slate-600">
-              No long-term contracts. Cancel anytime. Choose the plan that fits your family's needs.
+              No long-term contracts. Cancel anytime. Choose the plan that fits your family&apos;s needs.
             </p>
           </div>
 
@@ -347,7 +347,7 @@ export default function LandingPage() {
         <div className="container px-4 md:px-6 text-center space-y-10 max-w-3xl mx-auto relative z-10">
           <h2 className="text-4xl font-bold tracking-tight sm:text-5xl leading-[1.1]">Join the Future of Personalized Learning.</h2>
           <p className="text-xl text-slate-300">
-            Start your child's journey today with a 7-day free trial. Unlock their full potential with their own personal AI tutor.
+            Start your child&apos;s journey today with a 7-day free trial. Unlock their full potential with their own personal AI tutor.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
             <Link href="/signup">
@@ -393,7 +393,17 @@ function FeatureCard({ icon, title, description }: { icon: React.ReactNode, titl
   )
 }
 
-function PricingCard({ title, price, description, features, buttonText, href, featured = false }: any) {
+type PricingCardProps = {
+  title: string
+  price: string
+  description: string
+  features: string[]
+  buttonText: string
+  href: string
+  featured?: boolean
+}
+
+function PricingCard({ title, price, description, features, buttonText, href, featured = false }: PricingCardProps) {
   return (
     <motion.div
       whileHover={{ y: -8 }}

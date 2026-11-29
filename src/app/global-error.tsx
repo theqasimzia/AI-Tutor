@@ -33,6 +33,8 @@ export default function GlobalError({
                         >
                             Try Again
                         </button>
+                        {/* Plain <a> on purpose: the app shell may be broken, so force a full reload */}
+                        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
                         <a
                             href="/"
                             className="px-6 py-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition-colors"

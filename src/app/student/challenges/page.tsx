@@ -16,23 +16,29 @@ const badgeDefinitions: Record<string, { icon: React.ReactNode; title: string; d
     "math-whiz": { icon: <Award className="h-8 w-8 text-slate-300" />, title: "Math Whiz", description: "Complete all Math modules" },
 }
 
+type AchievementRow = Awaited<ReturnType<typeof getStudentAchievements>>[number]
+type DashboardData = Awaited<ReturnType<typeof getStudentDashboardData>>
+
 export default function AchievementsPage() {
     const { selectedStudent, loading: ctxLoading } = useStudent()
-    const [achievements, setAchievements] = useState<any[]>([])
-    const [dashData, setDashData] = useState<any>(null)
-    const [loading, setLoading] = useState(true)
+    const [achievements, setAchievements] = useState<AchievementRow[]>([])
+    const [dashData, setDashData] = useState<DashboardData | null>(null)
+    const [loadedFor, setLoadedFor] = useState<string | null>(null)
+    const loading = !selectedStudent?.id || loadedFor !== selectedStudent.id
 
     useEffect(() => {
-        if (!selectedStudent?.id) return
-        setLoading(true)
-        Promise.all([
-            getStudentAchievements(selectedStudent.id),
-            getStudentDashboardData(selectedStudent.id),
-        ]).then(([achv, dash]) => {
+        const id = selectedStudent?.id
+        if (!id) return
+        let cancelled = false
+        Promise.all([getStudentAchievements(id), getStudentDashboardData(id)]).then(([achv, dash]) => {
+            if (cancelled) return
             setAchievements(achv)
             setDashData(dash)
-            setLoading(false)
+            setLoadedFor(id)
         })
+        return () => {
+            cancelled = true
+        }
     }, [selectedStudent?.id])
 
     const xp = selectedStudent?.xp ?? 0
@@ -40,7 +46,7 @@ export default function AchievementsPage() {
     const nextLevelXp = level * 500
     const progressPct = nextLevelXp > 0 ? Math.round((xp / nextLevelXp) * 100) : 0
     const streak = dashData?.streak ?? 0
-    const unlockedIds = new Set(achievements.map((a: any) => a.achievementId))
+    const unlockedIds = new Set(achievements.map((a) => a.achievementId))
     const badgeCount = achievements.length
 
     if (ctxLoading || loading) {
@@ -152,7 +158,17 @@ export default function AchievementsPage() {
     )
 }
 
-function BadgeCard({ icon, title, description, achieved }: any) {
+function BadgeCard({
+    icon,
+    title,
+    description,
+    achieved,
+}: {
+    icon: React.ReactNode
+    title: string
+    description: string
+    achieved: boolean
+}) {
     return (
         <Card className={`text-center h-full border-0 transition-all ${achieved ? 'bg-white shadow-sm hover:translate-y-1' : 'bg-slate-50 opacity-60 grayscale'}`}>
             <CardContent className="pt-6 pb-6 flex flex-col items-center gap-3">

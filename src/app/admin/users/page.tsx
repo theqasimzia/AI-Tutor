@@ -30,12 +30,9 @@ export default function UsersPage() {
         })
     }
 
+    // Runs on mount (search === "") and debounced on every search change
     useEffect(() => {
-        fetchUsers()
-    }, [])
-
-    useEffect(() => {
-        const timer = setTimeout(() => fetchUsers(search), 300)
+        const timer = setTimeout(() => fetchUsers(search), search ? 300 : 0)
         return () => clearTimeout(timer)
     }, [search])
 

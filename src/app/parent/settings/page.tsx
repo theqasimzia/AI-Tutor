@@ -70,7 +70,7 @@ export default function SettingsPage() {
                         <div className="flex items-center justify-between">
                             <div className="space-y-0.5">
                                 <Label>Weekly Progress Reports</Label>
-                                <p className="text-sm text-slate-500">Receive a summary of your child's activity every Sunday.</p>
+                                <p className="text-sm text-slate-500">Receive a summary of your child&apos;s activity every Sunday.</p>
                             </div>
                             <Switch defaultChecked />
                         </div>
