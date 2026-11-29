@@ -5,6 +5,8 @@ import { LessonStatus } from "@prisma/client"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { getStudentsByParentId } from "@/lib/queries/student"
+import { onAchievementUnlocked } from "@/lib/notifications/events"
+import { ACHIEVEMENT_TITLES } from "@/lib/achievements"
 import {
   updateStudentProfileSchema,
   updateStudentAvatarSchema,
@@ -12,6 +14,32 @@ import {
   completeLessonSchema,
   submitGameScoreSchema,
 } from "@/lib/validations"
+
+/** Create the achievement if new; notify the parent the first time only. */
+async function unlockAchievement(studentId: string, achievementId: string) {
+  const existing = await prisma.achievement.findUnique({
+    where: { studentId_achievementId: { studentId, achievementId } },
+    select: { id: true },
+  })
+  if (existing) return
+  try {
+    await prisma.achievement.create({ data: { studentId, achievementId } })
+  } catch {
+    return // created concurrently
+  }
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { name: true, parentId: true },
+  })
+  if (student) {
+    await onAchievementUnlocked({
+      parentId: student.parentId,
+      studentId,
+      studentName: student.name,
+      achievementTitle: ACHIEVEMENT_TITLES[achievementId] ?? achievementId,
+    })
+  }
+}
 
 async function requireParentOfStudent(studentId: string) {
   const session = await getServerSession(authOptions)
@@ -129,29 +157,17 @@ export async function completeLesson(
   })
 
   if (completedCount >= 5) {
-    await prisma.achievement.upsert({
-      where: { studentId_achievementId: { studentId: parsed.data.studentId, achievementId: "quick-learner" } },
-      update: {},
-      create: { studentId: parsed.data.studentId, achievementId: "quick-learner" },
-    })
+    await unlockAchievement(parsed.data.studentId, "quick-learner")
   }
 
   const perfectScore = parsed.data.score >= 100
   if (perfectScore) {
-    await prisma.achievement.upsert({
-      where: { studentId_achievementId: { studentId: parsed.data.studentId, achievementId: "sharpshooter" } },
-      update: {},
-      create: { studentId: parsed.data.studentId, achievementId: "sharpshooter" },
-    })
+    await unlockAchievement(parsed.data.studentId, "sharpshooter")
   }
 
   const student = await prisma.student.findUnique({ where: { id: parsed.data.studentId } })
   if (student && student.xp >= 1000) {
-    await prisma.achievement.upsert({
-      where: { studentId_achievementId: { studentId: parsed.data.studentId, achievementId: "super-star" } },
-      update: {},
-      create: { studentId: parsed.data.studentId, achievementId: "super-star" },
-    })
+    await unlockAchievement(parsed.data.studentId, "super-star")
   }
 
   return { xpAwarded }

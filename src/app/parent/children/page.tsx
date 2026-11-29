@@ -12,6 +12,8 @@ import { getStudentsByParentId } from "@/lib/queries/student"
 import { getChildDetailedProgress } from "@/lib/queries/parent"
 import { addChild } from "@/app/actions/parent-actions"
 import { toast } from "sonner"
+import { ChildAnalytics } from "@/components/parent/child-analytics"
+import { AVATARS, DEFAULT_AVATAR_ID } from "@/lib/avatars"
 
 const subjectColorMap: Record<string, string> = {
     blue: "bg-blue-500",
@@ -33,13 +35,16 @@ export default function ChildrenPage() {
     const [showAddForm, setShowAddForm] = useState(false)
     const [newChildName, setNewChildName] = useState("")
     const [newChildGrade, setNewChildGrade] = useState("Year 3")
+    const [newChildAvatar, setNewChildAvatar] = useState<string>(DEFAULT_AVATAR_ID)
     const [adding, setAdding] = useState(false)
 
     useEffect(() => {
         if (!session?.user?.id) return
         getStudentsByParentId(session.user.id).then((kids) => {
             setChildren(kids)
-            if (kids.length > 0) setSelectedChild(kids[0].id)
+            // Deep links from notifications: /parent/children?child=<id>
+            const wanted = new URLSearchParams(window.location.search).get("child")
+            if (kids.length > 0) setSelectedChild(kids.some((k) => k.id === wanted) ? wanted : kids[0].id)
             setLoading(false)
         })
     }, [session?.user?.id])
@@ -53,7 +58,7 @@ export default function ChildrenPage() {
         if (!session?.user?.id || !newChildName.trim()) return
         setAdding(true)
         try {
-            await addChild(session.user.id, { name: newChildName.trim(), grade: newChildGrade })
+            await addChild(session.user.id, { name: newChildName.trim(), grade: newChildGrade, avatar: newChildAvatar })
             const kids = await getStudentsByParentId(session.user.id)
             setChildren(kids)
             setShowAddForm(false)
@@ -103,6 +108,29 @@ export default function ChildrenPage() {
                                 </select>
                             </div>
                         </div>
+                        <fieldset className="space-y-2">
+                            <legend className="text-sm font-medium">Their AI tutor</legend>
+                            <div className="flex flex-wrap gap-2">
+                                {AVATARS.map((a) => (
+                                    <button
+                                        key={a.id}
+                                        type="button"
+                                        onClick={() => setNewChildAvatar(a.id)}
+                                        aria-pressed={newChildAvatar === a.id}
+                                        title={a.tagline}
+                                        className={`flex items-center gap-2 rounded-full border-2 py-1 pl-1 pr-3 text-sm font-semibold transition-colors ${
+                                            newChildAvatar === a.id ? "border-violet-500 bg-violet-50" : "border-slate-200 hover:border-violet-300"
+                                        }`}
+                                    >
+                                        <span className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold text-white" style={{ backgroundColor: a.headColor }}>
+                                            {a.name[0]}
+                                        </span>
+                                        {a.name}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="text-xs text-slate-500">Your child can change this later from their profile.</p>
+                        </fieldset>
                         <div className="flex gap-2">
                             <Button onClick={handleAddChild} disabled={adding}>
                                 {adding ? "Adding..." : "Add"}
@@ -171,6 +199,7 @@ export default function ChildrenPage() {
                                             </div>
                                         </CardContent>
                                     </Card>
+                                <ChildAnalytics studentId={child.id} />
                                 </>
                             ) : (
                                 <div className="p-12 text-center text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-300">

@@ -99,6 +99,7 @@ export const addChildSchema = z.object({
   grade: z.enum(yearGroupValues, {
     message: "Please select a valid year group",
   }),
+  avatar: z.enum(AVATAR_IDS).optional(),
 })
 
 export const updateParentProfileSchema = z.object({

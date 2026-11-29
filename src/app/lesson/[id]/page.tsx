@@ -31,6 +31,7 @@ import { useStudent } from "@/lib/student-context"
 import { getAvatar } from "@/lib/avatars"
 import { useTutorVoice, type TutorVoiceState } from "@/lib/voice/use-tutor-voice"
 import { useSpeechRecognition } from "@/lib/voice/use-speech-recognition"
+import { takeSpeakableChunks } from "@/lib/voice/sentences"
 import type { AvatarActivity } from "@/components/avatar/tutor-avatar"
 import { GameRunner } from "@/components/games"
 import type { GameDefinition, GameResult } from "@/lib/games/registry"
@@ -276,16 +277,20 @@ export default function LessonPage() {
     })
   }
 
-  // Auto-read each finished tutor reply aloud (with lip-sync) when voice is on
+  // Auto-read tutor replies aloud sentence-by-sentence *while they stream* (with lip-sync).
+  // Autoplay can be refused before the first user gesture — the per-message button still works.
+  const streamOffset = useRef<{ id: string; offset: number } | null>(null)
   useEffect(() => {
-    if (!autoSpeak || status !== "ready" || speech.listening) return
+    if (!autoSpeak || speech.listening) return
     const last = messages[messages.length - 1]
     if (!last || last.role !== "assistant" || spokenMessageIds.current.has(last.id)) return
     const text = getTextFromMessage(last)
-    if (!text) return
-    spokenMessageIds.current.add(last.id)
-    // Autoplay can be refused before the first user gesture — the per-message button still works
-    voice.speak(text, last.id).catch(() => {})
+    const final = status === "ready" || status === "error"
+    const from = streamOffset.current?.id === last.id ? streamOffset.current.offset : 0
+    const { chunks, nextIndex } = takeSpeakableChunks(text, from, final)
+    for (const chunk of chunks) voice.enqueue(chunk, last.id)
+    streamOffset.current = { id: last.id, offset: nextIndex }
+    if (final) spokenMessageIds.current.add(last.id)
   }, [autoSpeak, status, messages, speech.listening, voice])
 
   const avatarActivity: AvatarActivity = speech.listening

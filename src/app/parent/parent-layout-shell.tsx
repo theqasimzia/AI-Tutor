@@ -12,16 +12,18 @@ import {
     LogOut,
     Menu,
     Activity,
-    Bell,
-    ShieldCheck
+    ShieldCheck,
+    FileText,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { NotificationBell } from "@/components/notification-bell"
 
 const sidebarItems = [
     { name: "Overview", href: "/parent/dashboard", icon: LayoutDashboard },
     { name: "Children & Progress", href: "/parent/children", icon: Users },
+    { name: "Weekly Reports", href: "/parent/reports", icon: FileText },
     { name: "Subscription & Billing", href: "/parent/subscription", icon: CreditCard },
     { name: "Account Settings", href: "/parent/settings", icon: Settings },
 ]
@@ -64,7 +66,7 @@ export function ParentLayoutShell({ children }: { children: React.ReactNode }) {
                 <div className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
                     {sidebarItems.map((item) => {
                         const Icon = item.icon
-                        const isActive = pathname === item.href
+                        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
 
                         return (
                             <Link key={item.href} href={item.href} onClick={() => setIsSidebarOpen(false)}>
@@ -117,14 +119,11 @@ export function ParentLayoutShell({ children }: { children: React.ReactNode }) {
                     </button>
 
                     <h2 className="text-xl font-bold text-slate-800 hidden md:block">
-                        {sidebarItems.find(i => i.href === pathname)?.name || "Dashboard"}
+                        {sidebarItems.find(i => pathname === i.href || pathname.startsWith(`${i.href}/`))?.name || "Dashboard"}
                     </h2>
 
                     <div className="flex items-center gap-4 ml-auto">
-                        <Button size="icon" variant="ghost" className="rounded-full text-slate-400 hover:text-slate-600 relative" aria-label="Notifications">
-                            <Bell className="h-5 w-5" />
-                            <span className="absolute top-2 right-2 h-2 w-2 bg-red-500 rounded-full border-2 border-white" />
-                        </Button>
+                        <NotificationBell />
                         <Button variant="outline" className="gap-2 hidden sm:flex">
                             <Activity className="h-4 w-4 text-green-500" />
                             <span className="text-sm font-medium">System Operational</span>

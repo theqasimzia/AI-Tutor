@@ -1,10 +1,26 @@
 "use client"
 
 import { Canvas, useFrame } from "@react-three/fiber"
-import { useRef } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import type { Group, Mesh, MeshStandardMaterial } from "three"
 import type { AvatarConfig } from "@/lib/avatars"
 import { MOUTH_REST, type MouthShape } from "@/lib/voice/visemes"
+import { GltfCharacter, ModelErrorBoundary } from "./gltf-character"
+
+/** Optional GLB per avatar: drop `public/avatars/<id>.glb` in and it replaces the procedural head. */
+const modelUrlFor = (id: string) => `/avatars/${id}.glb`
+const modelAvailability = new Map<string, Promise<boolean>>()
+
+function checkModel(id: string): Promise<boolean> {
+  let p = modelAvailability.get(id)
+  if (!p) {
+    p = fetch(modelUrlFor(id), { method: "HEAD" })
+      .then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("text/html"))
+      .catch(() => false)
+    modelAvailability.set(id, p)
+  }
+  return p
+}
 
 export type AvatarActivity = "idle" | "thinking" | "listening"
 
@@ -24,6 +40,21 @@ const restMouth = () => MOUTH_REST
  * Must be loaded client-side only (`next/dynamic` with `ssr: false`).
  */
 export default function TutorAvatar({ avatar, getMouth = restMouth, activity = "idle", className }: Props) {
+  const [model, setModel] = useState<{ id: string; available: boolean } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    checkModel(avatar.id).then((available) => {
+      if (!cancelled) setModel({ id: avatar.id, available })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [avatar.id])
+
+  const procedural = <Character avatar={avatar} getMouth={getMouth} activity={activity} />
+  const useModel = model?.id === avatar.id && model.available
+
   return (
     <div className={className}>
       <Canvas
@@ -36,7 +67,15 @@ export default function TutorAvatar({ avatar, getMouth = restMouth, activity = "
         <ambientLight intensity={0.9} />
         <directionalLight position={[2.5, 3, 4]} intensity={1.6} />
         <directionalLight position={[-3, 1, 2]} intensity={0.5} color="#c4b5fd" />
-        <Character avatar={avatar} getMouth={getMouth} activity={activity} />
+        {useModel ? (
+          <ModelErrorBoundary key={avatar.id} fallback={procedural}>
+            <Suspense fallback={procedural}>
+              <GltfCharacter url={modelUrlFor(avatar.id)} getMouth={getMouth} activity={activity} />
+            </Suspense>
+          </ModelErrorBoundary>
+        ) : (
+          procedural
+        )}
       </Canvas>
     </div>
   )

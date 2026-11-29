@@ -5,10 +5,10 @@ import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { updateParentProfile } from "@/app/actions/parent-actions"
 import { toast } from "sonner"
+import { NotificationPrefs } from "./notification-prefs"
 
 export default function SettingsPage() {
     const { data: session } = useSession()
@@ -66,29 +66,7 @@ export default function SettingsPage() {
 
                 <div className="space-y-4">
                     <h2 className="text-xl font-semibold">Notifications</h2>
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                                <Label>Weekly Progress Reports</Label>
-                                <p className="text-sm text-slate-500">Receive a summary of your child&apos;s activity every Sunday.</p>
-                            </div>
-                            <Switch defaultChecked />
-                        </div>
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                                <Label>Real-time Alerts</Label>
-                                <p className="text-sm text-slate-500">Get notified when a child completes a milestone.</p>
-                            </div>
-                            <Switch defaultChecked />
-                        </div>
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                                <Label>Marketing Updates</Label>
-                                <p className="text-sm text-slate-500">Receive news about new features and promotions.</p>
-                            </div>
-                            <Switch />
-                        </div>
-                    </div>
+                    <NotificationPrefs />
                 </div>
 
                 <Separator />

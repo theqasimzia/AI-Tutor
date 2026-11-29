@@ -7,7 +7,7 @@ import { addChildSchema, updateParentProfileSchema } from "@/lib/validations"
 
 export async function addChild(
   parentId: string,
-  data: { name: string; grade: string }
+  data: { name: string; grade: string; avatar?: string }
 ) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id || session.user.id !== parentId) {
@@ -22,6 +22,7 @@ export async function addChild(
       parentId: parsed.data.parentId,
       name: parsed.data.name,
       grade: parsed.data.grade,
+      avatar: parsed.data.avatar ?? null,
       xp: 0,
     },
   })
