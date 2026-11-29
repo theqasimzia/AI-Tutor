@@ -156,7 +156,7 @@ The AI auto-discovers and uses games. Adding games requires zero AI code changes
 
 ## Implementation Phases
 
-### Phase 1: AI Engine + Text Chat
+### Phase 1: AI Engine + Text Chat ✓
 - OpenAI API + Vercel AI SDK integration
 - Prisma schema: TutorSession, TopicMastery, ContentEmbedding
 - pgvector RAG pipeline (embed curriculum, semantic search)
@@ -166,27 +166,31 @@ The AI auto-discovers and uses games. Adding games requires zero AI code changes
 - Lesson page → AI chat interface (text-based)
 - Interest collection in student onboarding
 
-### Phase 2: Voice + Avatar ← CURRENT
-- Azure Neural TTS — per-message read-aloud on lesson page (`/api/tutor/speech`, SSML, en-GB-SoniaNeural default) ✓
+### Phase 2: Voice + Avatar ✓
+- Azure Neural TTS with visemes (`/api/tutor/speech`, `visemes: true`) ✓
+- Replies spoken sentence-by-sentence while streaming (ordered queue + prefetch) ✓
+- Browser speechSynthesis fallback when Azure is unavailable ✓
 - PDF curriculum ingestion into RAG (`npm run ingest:pdfs`) ✓
-- Azure visemes for avatar lip-sync (Speech SDK, `/api/tutor/speech` with `visemes: true`) ✓ — not yet streamed (whole reply synthesised, then played)
-- Browser speechSynthesis fallback when Azure is unavailable (word-boundary lip-sync) ✓
-- Web Speech API for child's voice input (mic button, en-GB, auto-send) ✓
-- React Three Fiber avatar in lesson page (`components/avatar/tutor-avatar.tsx`) ✓
-- 6 avatars (`lib/avatars.ts`) — procedural placeholders ✓; GLTF models with blend shapes — pending (no assets yet)
-- Lip sync engine: viseme → open/wide/round mouth pose (`lib/voice/visemes.ts`) ✓; map to GLTF morph targets — pending
-- Avatar selection on student profile ("My Tutor", with voice preview) ✓; in parent onboarding — pending
+- Web Speech API voice input (mic button, en-GB, auto-send) ✓
+- React Three Fiber avatar on the lesson page ✓
+- 6 avatars (`lib/avatars.ts`); GLB models load from `public/avatars/<id>.glb` with procedural fallback ✓
+- Lip sync engine: viseme → mouth pose → Oculus/RPM or ARKit morph targets ✓
+- Avatar selection on student profile and when a parent adds a child ✓
+- **Needs from you:** a valid `AZURE_SPEECH_KEY`; GLB avatar files (see `public/avatars/README.md`)
 
-### Phase 3: Games + Adaptive Learning
-- 6 game template components (Number Blaster, Word Builder, etc.)
-- AI generates game content via structured output
-- Difficulty auto-adjustment based on accuracy
-- Spaced repetition scheduler
-- Real-time engagement scoring
+### Phase 3: Games + Adaptive Learning ✓
+- Game template registry; `launch_game` generated from enabled templates; admin toggles at /admin/games ✓
+- 6 game components: Number Blaster, Word Builder, Match Pairs, Fill the Gap, Sort It, Speed Quiz ✓
+- AI generates game content via structured tool input, sanitised before rendering ✓
+- Difficulty auto-adjustment from recent accuracy (per session) ✓
+- SM-2 spaced repetition scheduler; "Time to review" queue; due topics woven into the prompt ✓
+- Real-time engagement scoring (reply latency, length, accuracy) fed back to the tutor ✓
+- Session limits (30 min / 100 messages) with graceful wrap-up ✓
 
-### Phase 4: Analytics + Parent Reports
-- AI-generated weekly progress reports
-- Bloom's Taxonomy progress visualisation per topic
-- Interest evolution timeline
-- Strength/weakness heatmaps
-- Parent notification system
+### Phase 4: Analytics + Parent Reports ✓
+- AI-generated weekly progress reports (Vercel Cron, Monday 07:00 UTC) + on-demand ✓
+- Bloom's Taxonomy progress visualisation per topic ✓
+- Interest evolution timeline (InterestSnapshot; tutor can record new interests) ✓
+- Strength/weakness heatmap (topic × week accuracy) ✓
+- Parent notification system (in-app bell; session, engagement, achievement, report, review-due) ✓
+- **Needs from you:** `CRON_SECRET` in Vercel env; run `npm run db:migrate`

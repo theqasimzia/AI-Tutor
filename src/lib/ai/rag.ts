@@ -1,4 +1,4 @@
-"use server"
+/** Server-only RAG helpers (deliberately NOT "use server": these must not be callable from the browser). */
 
 import prisma from "@/lib/prisma"
 import { openai } from "@ai-sdk/openai"

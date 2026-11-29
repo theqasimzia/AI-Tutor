@@ -1,8 +1,10 @@
 "use server"
 
+import { requireSession, requireStudentAccess } from "@/lib/auth-guards"
 import prisma from "@/lib/prisma"
 
 export async function getSubjectsForStudent(studentId: string) {
+  await requireStudentAccess(studentId)
   const subjects = await prisma.subject.findMany({
     orderBy: { order: "asc" },
     include: {
@@ -38,6 +40,7 @@ export async function getSubjectsForStudent(studentId: string) {
 }
 
 export async function getLessonById(lessonId: string) {
+  await requireSession()
   return prisma.lesson.findUnique({
     where: { id: lessonId },
     include: {

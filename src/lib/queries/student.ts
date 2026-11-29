@@ -2,10 +2,11 @@
 
 import prisma from "@/lib/prisma"
 import { LessonStatus } from "@prisma/client"
-import { requireStudentAccess } from "@/lib/auth-guards"
+import { requireSelfOrAdmin, requireStudentAccess } from "@/lib/auth-guards"
 import { getDueReviews } from "@/lib/learning/service"
 
 export async function getStudentsByParentId(parentId: string) {
+  await requireSelfOrAdmin(parentId)
   return prisma.student.findMany({
     where: { parentId },
     select: { id: true, name: true, grade: true, xp: true, avatar: true, interests: true },
@@ -14,6 +15,7 @@ export async function getStudentsByParentId(parentId: string) {
 }
 
 export async function getStudentById(studentId: string) {
+  await requireStudentAccess(studentId)
   return prisma.student.findUnique({
     where: { id: studentId },
     include: {
@@ -25,6 +27,7 @@ export async function getStudentById(studentId: string) {
 }
 
 export async function getStudentDashboardData(studentId: string) {
+  await requireStudentAccess(studentId)
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: {
@@ -94,6 +97,7 @@ export async function getStudentDashboardData(studentId: string) {
 }
 
 export async function getStudentAchievements(studentId: string) {
+  await requireStudentAccess(studentId)
   return prisma.achievement.findMany({
     where: { studentId },
     orderBy: { unlockedAt: "desc" },
@@ -101,6 +105,7 @@ export async function getStudentAchievements(studentId: string) {
 }
 
 export async function getSuggestedLessons(studentId: string) {
+  await requireStudentAccess(studentId)
   const completedIds = (
     await prisma.lessonProgress.findMany({
       where: { studentId, status: LessonStatus.COMPLETED },
@@ -146,6 +151,7 @@ export async function getSuggestedLessons(studentId: string) {
 }
 
 export async function getStudentGameScores(studentId: string) {
+  await requireStudentAccess(studentId)
   const scores = await prisma.gameScore.findMany({
     where: { studentId },
     orderBy: { playedAt: "desc" },

@@ -3,6 +3,7 @@ import { z } from "zod"
 import { authOptions } from "@/lib/auth"
 import { synthesizeSpeech, synthesizeSpeechWithVisemes } from "@/lib/voice/azure-tts"
 import { AVATARS } from "@/lib/avatars"
+import { rateLimit } from "@/lib/rate-limit"
 
 const allowedVoices = new Set<string>([
   ...AVATARS.map((a) => a.voice),
@@ -25,6 +26,10 @@ export async function POST(req: Request) {
   if (!session?.user?.id) {
     return new Response("Unauthorized", { status: 401 })
   }
+
+  // Streamed replies are spoken in several chunks, so allow bursts — but cap runaway cost
+  const rl = rateLimit(`tts:${session.user.id}`, { maxAttempts: 120, windowMs: 60_000 })
+  if (!rl.success) return new Response("Too many speech requests", { status: 429 })
 
   let json: unknown
   try {

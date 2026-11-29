@@ -19,6 +19,7 @@ import {
   getSessionAccuracy,
 } from "@/lib/learning/service"
 import { onSessionCompleted } from "@/lib/notifications/events"
+import { rateLimit } from "@/lib/rate-limit"
 
 /** Grace beyond the soft limits before requests are refused outright. */
 const HARD_LIMIT_GRACE_MESSAGES = 10
@@ -36,6 +37,11 @@ export async function POST(req: Request) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id) {
     return new Response("Unauthorized", { status: 401 })
+  }
+
+  const rl = rateLimit(`chat:${session.user.id}`, { maxAttempts: 30, windowMs: 60_000 })
+  if (!rl.success) {
+    return new Response("You're going a bit fast! Wait a moment and try again.", { status: 429 })
   }
 
   const body = await req.json()

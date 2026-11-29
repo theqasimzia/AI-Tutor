@@ -1,9 +1,11 @@
 "use server"
 
+import { requireSelfOrAdmin, requireStudentAccess } from "@/lib/auth-guards"
 import prisma from "@/lib/prisma"
 import { LessonStatus } from "@prisma/client"
 
 export async function getParentDashboardData(parentId: string) {
+  await requireSelfOrAdmin(parentId)
   const children = await prisma.student.findMany({
     where: { parentId },
     include: {
@@ -61,6 +63,7 @@ export async function getParentDashboardData(parentId: string) {
 }
 
 export async function getChildDetailedProgress(studentId: string) {
+  await requireStudentAccess(studentId)
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: {

@@ -1,9 +1,11 @@
 "use server"
 
+import { requireAdmin } from "@/lib/auth-guards"
 import prisma from "@/lib/prisma"
 import { LessonStatus, Role } from "@prisma/client"
 
 export async function getAdminDashboardStats() {
+  await requireAdmin()
   const [totalUsers, totalStudents, totalCompletedLessons, recentSignups] = await Promise.all([
     prisma.user.count(),
     prisma.student.count(),
@@ -24,6 +26,7 @@ export async function getAdminDashboardStats() {
 }
 
 export async function getAllUsers(search?: string, role?: string) {
+  await requireAdmin()
   const where: Record<string, unknown> = {}
   if (search) {
     where.OR = [
@@ -50,6 +53,7 @@ export async function getAllUsers(search?: string, role?: string) {
 }
 
 export async function getSubjectsWithModulesAndLessons() {
+  await requireAdmin()
   return prisma.subject.findMany({
     orderBy: { order: "asc" },
     include: {

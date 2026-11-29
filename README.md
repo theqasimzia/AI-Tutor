@@ -2,6 +2,14 @@
 
 Personalised AI-powered tutoring platform for UK Maths and English, aligned with the National Curriculum (KS2 & KS3).
 
+## Features
+
+- **AI tutor:** streaming GPT-4o lessons grounded in UK curriculum content (pgvector RAG), adapted to each child's interests, Bloom's Taxonomy level and live engagement.
+- **Voice and avatar:** a 3D tutor (React Three Fiber) that lip-syncs to Azure neural voices with visemes. Replies are spoken sentence by sentence as they stream, and children can answer by voice (Web Speech API). There are six tutors to choose from, and optional GLB models go in `public/avatars/`.
+- **Games:** six mini-games the tutor launches and fills with content (Number Blaster, Word Builder, Match Pairs, Fill the Gap, Sort It, Speed Quiz). Admins can switch each one on or off.
+- **Adaptive learning:** per-session difficulty that follows recent accuracy, SM-2 spaced repetition with a "Time to review" queue, real-time engagement scoring, and session limits.
+- **Parents:** a per-child analytics view (Bloom's levels, a strength/weakness heatmap, an interest timeline, session summaries), AI-written weekly reports, and in-app notifications.
+
 ## Tech Stack
 
 - **Framework:** Next.js 16 (App Router) + React 19 + TypeScript
@@ -9,6 +17,8 @@ Personalised AI-powered tutoring platform for UK Maths and English, aligned with
 - **Database:** PostgreSQL via Prisma ORM (Supabase-hosted)
 - **Auth:** NextAuth.js v4 (Credentials provider, JWT sessions)
 - **Validation:** Zod
+- **AI:** Vercel AI SDK + OpenAI (GPT-4o / 4o-mini, text-embedding-3-small)
+- **Voice/3D:** Azure Speech (TTS + visemes), Web Speech API, React Three Fiber
 - **Testing:** Vitest (unit) + Playwright (e2e)
 
 ## Getting Started
@@ -121,7 +131,9 @@ e2e/                        # Playwright end-to-end tests
 ### Database
 
 - PostgreSQL with Prisma ORM
-- Models: User, Student, Subject, Module, Lesson, LessonProgress, Achievement, GameScore
+- Core: User, Student, Subject, Module, Lesson, LessonProgress, Achievement, GameScore
+- AI tutor: TutorSession, TutorMessage, TopicMastery (with SM-2 fields), ContentEmbedding (pgvector), LearningEvent
+- Parents: ParentReport, Notification, InterestSnapshot; admin: GameTemplateSetting
 - Cascading deletes on parent-child relationships
 - Unique constraints on email, slug, and composite keys
 
@@ -142,8 +154,11 @@ docker run -p 3000:3000 --env-file .env tutor-academy
 
 1. Push the repository to GitHub
 2. Import the project in [Vercel](https://vercel.com)
-3. Add environment variables in Vercel's dashboard
-4. Deploy
+3. Add environment variables in Vercel's dashboard, including `CRON_SECRET` (used by the scheduled jobs in `vercel.json`)
+4. Run `npm run db:migrate` against the production database. The Vercel build does not apply migrations, so do this before deploying code that needs a schema change.
+5. Deploy
+
+Scheduled jobs (Vercel Cron): weekly parent reports every Monday at 07:00 UTC, and daily spaced-repetition reminders.
 
 ### Self-Hosted
 
