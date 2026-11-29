@@ -2,6 +2,8 @@
 
 import prisma from "@/lib/prisma"
 import { LessonStatus } from "@prisma/client"
+import { requireStudentAccess } from "@/lib/auth-guards"
+import { getDueReviews } from "@/lib/learning/service"
 
 export async function getStudentsByParentId(parentId: string) {
   return prisma.student.findMany({
@@ -154,4 +156,10 @@ export async function getStudentGameScores(studentId: string) {
     grouped[s.gameId].push(s)
   }
   return grouped
+}
+
+/** Topics due for spaced-repetition review, linked to their lesson when possible. */
+export async function getStudentReviewQueue(studentId: string) {
+  await requireStudentAccess(studentId)
+  return getDueReviews(studentId, 6)
 }

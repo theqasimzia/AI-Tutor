@@ -13,7 +13,6 @@ import {
   Award,
   CheckCircle2,
   XCircle,
-  Gamepad2,
   Volume2,
   VolumeX,
   Loader2,
@@ -33,6 +32,10 @@ import { getAvatar } from "@/lib/avatars"
 import { useTutorVoice, type TutorVoiceState } from "@/lib/voice/use-tutor-voice"
 import { useSpeechRecognition } from "@/lib/voice/use-speech-recognition"
 import type { AvatarActivity } from "@/components/avatar/tutor-avatar"
+import { GameRunner } from "@/components/games"
+import type { GameDefinition, GameResult } from "@/lib/games/registry"
+import { getGameTemplate } from "@/lib/games/registry"
+import { recordGameResult, recordQuizAnswer } from "@/app/actions/learning-actions"
 
 const TutorAvatar = dynamic(() => import("@/components/avatar/tutor-avatar"), {
   ssr: false,
@@ -40,6 +43,9 @@ const TutorAvatar = dynamic(() => import("@/components/avatar/tutor-avatar"), {
 })
 
 const AUTO_SPEAK_STORAGE_KEY = "tutor-auto-speak"
+
+/** Wall-clock helper for event-handler timing (keeps impure calls out of the component body). */
+const nowMs = () => Date.now()
 
 function readAutoSpeakPreference(): boolean {
   try {
@@ -57,12 +63,6 @@ type QuizData = {
   bloomLevel: number
 }
 
-type GameData = {
-  gameType: string
-  title: string
-  items: { question: string; answer: string; distractors?: string[] }[]
-  difficulty: string
-}
 
 type SessionEndData = {
   summary: string
@@ -104,11 +104,12 @@ export default function LessonPage() {
   const [activeQuiz, setActiveQuiz] = useState<QuizData | null>(null)
   const [quizAnswer, setQuizAnswer] = useState<number | null>(null)
   const [showQuizResult, setShowQuizResult] = useState(false)
-  const [activeGame, setActiveGame] = useState<GameData | null>(null)
+  const [activeGame, setActiveGame] = useState<GameDefinition | null>(null)
   const [sessionEnd, setSessionEnd] = useState<SessionEndData | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const initSent = useRef(false)
+  const quizShownAt = useRef(0)
 
   useEffect(() => {
     if (!lessonId || !session?.user?.id || studentLoading || !selectedStudent?.id) {
@@ -166,6 +167,7 @@ export default function LessonPage() {
 
       if (toolName === "generate_quiz") {
         setActiveQuiz(toolInput as unknown as QuizData)
+        quizShownAt.current = nowMs()
         addToolOutput({
           tool: "generate_quiz",
           toolCallId,
@@ -175,7 +177,7 @@ export default function LessonPage() {
       }
 
       if (toolName === "launch_game") {
-        setActiveGame(toolInput as unknown as GameData)
+        setActiveGame(toolInput as unknown as GameDefinition)
         addToolOutput({
           tool: "launch_game",
           toolCallId,
@@ -190,6 +192,15 @@ export default function LessonPage() {
           tool: "end_session",
           toolCallId,
           output: { ended: true },
+        })
+        return
+      }
+
+      if (toolName === "record_interests") {
+        addToolOutput({
+          tool: "record_interests",
+          toolCallId,
+          output: { saved: true },
         })
         return
       }
@@ -314,6 +325,15 @@ export default function LessonPage() {
     if (quizAnswer === null || !activeQuiz) return
     setShowQuizResult(true)
     const correct = quizAnswer === activeQuiz.correctIndex
+    if (tutorSessionId) {
+      recordQuizAnswer(tutorSessionId, {
+        correct,
+        bloomLevel: Math.min(6, Math.max(1, Math.round(activeQuiz.bloomLevel || 1))),
+        durationMs: Math.min(3_600_000, nowMs() - quizShownAt.current),
+      }).catch(() => {
+        // Progress tracking is best-effort; never interrupt the lesson
+      })
+    }
 
     setTimeout(() => {
       const answer = activeQuiz.options[quizAnswer]
@@ -329,12 +349,23 @@ export default function LessonPage() {
     }, 2000)
   }
 
-  const handleGameComplete = (score: number) => {
-    const title = activeGame?.title
-    const total = activeGame?.items.length
+  const handleGameComplete = (result: GameResult) => {
+    const game = activeGame
     setActiveGame(null)
+    if (!game || result.total === 0) {
+      sendMessage({ text: "The game didn't load properly. Can we carry on with the lesson?" })
+      return
+    }
+    if (tutorSessionId) {
+      recordGameResult(tutorSessionId, { gameType: game.gameType, ...result })
+        .then((r) => {
+          if (r.xpEarned > 0) toast.success(`+${r.xpEarned} XP from ${game.title}!`)
+        })
+        .catch(() => {})
+    }
+    const name = getGameTemplate(game.gameType)?.name ?? "the game"
     sendMessage({
-      text: `I completed the game "${title}" and scored ${score} out of ${total}.`,
+      text: `I finished ${name} "${game.title}" and got ${result.correct} out of ${result.total} in ${Math.round(result.durationMs / 1000)} seconds.`,
     })
   }
 
@@ -557,7 +588,7 @@ export default function LessonPage() {
             )}
 
             {activeGame && (
-              <MiniGame game={activeGame} onComplete={handleGameComplete} />
+              <GameRunner game={activeGame} onComplete={handleGameComplete} />
             )}
 
             {isLoading && !activeQuiz && !activeGame && (
@@ -767,90 +798,6 @@ function QuizCard({
           Check Answer
         </Button>
       )}
-    </motion.div>
-  )
-}
-
-function MiniGame({
-  game,
-  onComplete,
-}: {
-  game: GameData
-  onComplete: (score: number) => void
-}) {
-  const [currentIdx, setCurrentIdx] = useState(0)
-  const [score, setScore] = useState(0)
-  const [answered, setAnswered] = useState(false)
-  // Shuffle each item's options once so they don't jump around on re-render
-  const [shuffledOptions] = useState(() =>
-    game.items.map((it) =>
-      [it.answer, ...(it.distractors || [])].sort(() => Math.random() - 0.5)
-    )
-  )
-
-  const item = game.items[currentIdx]
-  if (!item) return null
-
-  const options = shuffledOptions[currentIdx] ?? [item.answer]
-
-  const handleAnswer = (selected: string) => {
-    if (answered) return
-    setAnswered(true)
-    const correct = selected === item.answer
-    if (correct) setScore((s) => s + 1)
-
-    setTimeout(() => {
-      setAnswered(false)
-      if (currentIdx + 1 < game.items.length) {
-        setCurrentIdx((i) => i + 1)
-      } else {
-        onComplete(score + (correct ? 1 : 0))
-      }
-    }, 1000)
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="mx-auto max-w-lg space-y-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 p-5 text-white shadow-xl"
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-bold">
-          <Gamepad2 className="h-4 w-4" /> {game.title}
-        </div>
-        <span className="rounded-full bg-white/20 px-2 py-1 text-xs">
-          {currentIdx + 1}/{game.items.length}
-        </span>
-      </div>
-
-      <p className="py-4 text-center text-xl font-bold">{item.question}</p>
-
-      <div className="grid grid-cols-2 gap-2">
-        {options.map((opt, i) => (
-          <button
-            key={i}
-            onClick={() => handleAnswer(opt)}
-            disabled={answered}
-            className={`rounded-xl p-3 text-sm font-bold transition-all ${
-              answered && opt === item.answer
-                ? "bg-green-400 text-white"
-                : answered
-                  ? "bg-white/10 opacity-50"
-                  : "bg-white/20 hover:bg-white/30 active:scale-95"
-            }`}
-          >
-            {opt}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex justify-between pt-2 text-xs text-white/60">
-        <span>
-          Score: {score}/{game.items.length}
-        </span>
-        <span className="capitalize">{game.difficulty}</span>
-      </div>
     </motion.div>
   )
 }

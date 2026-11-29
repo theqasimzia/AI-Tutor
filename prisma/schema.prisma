@@ -40,7 +40,12 @@ model User {
   name      String?
   role      Role     @default(PARENT)
 
-  children Student[]
+  // Parent notification preferences
+  weeklyReports Boolean @default(true)
+  sessionAlerts Boolean @default(true)
+
+  children      Student[]
+  notifications Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -63,6 +68,9 @@ model Student {
   gameScores     GameScore[]
   tutorSessions  TutorSession[]
   topicMastery   TopicMastery[]
+  learningEvents LearningEvent[]
+  parentReports  ParentReport[]
+  interestSnapshots InterestSnapshot[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -80,10 +88,15 @@ model TutorSession {
   phase     SessionPhase @default(GREETING)
   topic     String?
   bloomLevel Int         @default(1)
+  difficulty String      @default("medium") // easy | medium | hard - adaptive
+  engagementScore Int?   // 0-100, recomputed every turn
 
   messages  TutorMessage[]
+  learningEvents LearningEvent[]
 
   score       Int?
+  summary        String?   // tutor's end-of-session summary for the parent
+  recommendation String?
   xpAwarded   Int       @default(0)
   startedAt   DateTime  @default(now())
   endedAt     DateTime?
@@ -118,7 +131,50 @@ model TopicMastery {
   lastPracticed DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  // Spaced repetition (SM-2)
+  easeFactor   Float     @default(2.5)
+  intervalDays Int       @default(0)
+  repetitions  Int       @default(0)
+  nextReviewAt DateTime?
+
   @@unique([studentId, topic])
+  @@index([studentId, nextReviewAt])
+}
+
+enum LearningEventType {
+  QUIZ
+  GAME
+}
+
+// One graded interaction (quiz answer or finished game) - feeds difficulty, SRS and analytics
+model LearningEvent {
+  id         String            @id @default(cuid())
+  studentId  String
+  student    Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId  String?
+  session    TutorSession?     @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  type       LearningEventType
+  topic      String
+  subject    String
+  gameType   String?
+  correct    Int
+  total      Int
+  bloomLevel Int               @default(1)
+  difficulty String            @default("medium")
+  durationMs Int?
+
+  createdAt  DateTime          @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([studentId, topic])
+}
+
+// Admin on/off switch for a game template defined in code (src/lib/games/registry.ts)
+model GameTemplateSetting {
+  id        String   @id // template id, e.g. "match-pairs"
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
 }
 
 // RAG content embeddings
@@ -229,4 +285,53 @@ model GameScore {
   student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   playedAt  DateTime @default(now())
+}
+
+enum NotificationType {
+  SESSION_COMPLETE
+  WEEKLY_REPORT
+  ACHIEVEMENT
+  REVIEW_DUE
+  LOW_ENGAGEMENT
+}
+
+// In-app notifications for parents
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId String?
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+// AI-generated weekly progress report for one child
+model ParentReport {
+  id        String   @id @default(cuid())
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  weekStart DateTime
+  weekEnd   DateTime
+  summary   String   // AI narrative for the parent
+  stats     Json     // numbers behind the narrative (sessions, accuracy, topics, ...)
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, weekStart])
+}
+
+// History of a child's interests, for the interest-evolution timeline
+model InterestSnapshot {
+  id        String   @id @default(cuid())
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  interests String[]
+  createdAt DateTime @default(now())
+
+  @@index([studentId, createdAt])
 }

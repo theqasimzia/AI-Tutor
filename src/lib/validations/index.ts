@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { AVATAR_IDS } from "@/lib/avatars"
+import { GAME_TEMPLATE_IDS } from "@/lib/games/registry"
 
 const cuid = z.string().min(1).regex(/^c[a-z0-9]{24,}$/i, "Invalid ID format")
 
@@ -169,3 +170,23 @@ export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>
 export type CreateModuleInput = z.infer<typeof createModuleSchema>
 export type CreateLessonInput = z.infer<typeof createLessonSchema>
+
+export const recordQuizAnswerSchema = z.object({
+  sessionId: cuid,
+  correct: z.boolean(),
+  bloomLevel: z.number().int().min(1).max(6),
+  durationMs: z.number().int().min(0).max(3_600_000).optional(),
+})
+
+export const recordGameResultSchema = z.object({
+  sessionId: cuid,
+  gameType: z.enum(GAME_TEMPLATE_IDS),
+  correct: z.number().int().min(0).max(100),
+  total: z.number().int().min(1).max(100),
+  durationMs: z.number().int().min(0).max(3_600_000).optional(),
+})
+
+export const setGameTemplateEnabledSchema = z.object({
+  templateId: z.enum(GAME_TEMPLATE_IDS),
+  enabled: z.boolean(),
+})

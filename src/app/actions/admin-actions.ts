@@ -9,7 +9,9 @@ import {
   createSubjectSchema,
   createModuleSchema,
   createLessonSchema,
+  setGameTemplateEnabledSchema,
 } from "@/lib/validations"
+import { revalidatePath } from "next/cache"
 
 async function requireAdmin() {
   const session = await getServerSession(authOptions)
@@ -80,4 +82,18 @@ export async function createLesson(data: {
   if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input")
 
   return prisma.lesson.create({ data: parsed.data })
+}
+
+export async function setGameTemplateEnabled(templateId: string, enabled: boolean) {
+  await requireAdmin()
+  const parsed = setGameTemplateEnabledSchema.safeParse({ templateId, enabled })
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input")
+
+  await prisma.gameTemplateSetting.upsert({
+    where: { id: parsed.data.templateId },
+    update: { enabled: parsed.data.enabled },
+    create: { id: parsed.data.templateId, enabled: parsed.data.enabled },
+  })
+  revalidatePath("/admin/games")
+  return { success: true }
 }

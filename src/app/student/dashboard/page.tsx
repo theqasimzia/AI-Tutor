@@ -6,6 +6,7 @@ import { Play, Star, Clock, ChevronRight, Zap, Target, BookOpen, Brain, Calculat
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useStudent } from "@/lib/student-context"
+import { ReviewQueue } from "@/components/review-queue"
 import { getStudentDashboardData, getSuggestedLessons } from "@/lib/queries/student"
 
 type DashboardData = Awaited<ReturnType<typeof getStudentDashboardData>>
@@ -119,6 +120,8 @@ export default function StudentDashboard() {
                     </Link>
                 </div>
             )}
+
+            {selectedStudent && <ReviewQueue studentId={selectedStudent.id} />}
 
             {/* Stats Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">

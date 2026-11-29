@@ -11,7 +11,8 @@ import {
     Settings,
     LogOut,
     Menu,
-    ShieldAlert
+    ShieldAlert,
+    Gamepad2,
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -20,6 +21,7 @@ const sidebarItems = [
     { name: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
     { name: "Users", href: "/admin/users", icon: Users },
     { name: "Curriculum", href: "/admin/curriculum", icon: BookOpen },
+    { name: "Games", href: "/admin/games", icon: Gamepad2 },
     { name: "Settings", href: "/admin/settings", icon: Settings },
 ]
 

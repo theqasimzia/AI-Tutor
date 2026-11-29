@@ -72,10 +72,14 @@ export async function updateStudentInterests(
     .map((i) => i.trim().toLowerCase())
     .filter((i) => i.length > 0 && i.length <= 50)
 
-  return prisma.student.update({
-    where: { id: studentId },
-    data: { interests: cleaned },
-  })
+  const [updated] = await prisma.$transaction([
+    prisma.student.update({
+      where: { id: studentId },
+      data: { interests: cleaned },
+    }),
+    prisma.interestSnapshot.create({ data: { studentId, interests: cleaned } }),
+  ])
+  return updated
 }
 
 export async function startLesson(studentId: string, lessonId: string) {
